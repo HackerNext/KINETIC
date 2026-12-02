@@ -14,7 +14,6 @@ class KineticController extends ChangeNotifier {
   bool loadingApps = false;
   bool hasCompletedOnboarding = false;
 
-  // Starts 100% clean and empty on fresh install (zero preloaded boilerplate data)
   List<InstalledAppInfo> installedApps = [];
   Map<String, AppRule> rules = {};
   SurgicalConfig surgicalConfig = const SurgicalConfig();
@@ -52,6 +51,7 @@ class KineticController extends ChangeNotifier {
       blockAccessibilityToggle: prefs.getBool('t_accessibility') ?? false,
       blockDateTimeChanges: prefs.getBool('t_datetime') ?? false,
       blockSplitScreen: prefs.getBool('t_split_screen') ?? false,
+      blockSettingsDuringLock: prefs.getBool('t_settings_lock') ?? false,
     );
     emergencyDock = _decodeStringList(prefs.getString('emergency_dock'));
     examAllowlist = _decodeStringList(prefs.getString('exam_allowlist'));
@@ -173,12 +173,15 @@ class KineticController extends ChangeNotifier {
   }
 
   Future<void> updateTamperConfig(TamperConfig updated) async {
+    // Prevent disabling tamper protection while a Focus Session is active
+    if (focusStatus.active) return;
     tamperConfig = updated;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('t_force_stop', updated.blockForceStopUninstall);
     await prefs.setBool('t_accessibility', updated.blockAccessibilityToggle);
     await prefs.setBool('t_datetime', updated.blockDateTimeChanges);
     await prefs.setBool('t_split_screen', updated.blockSplitScreen);
+    await prefs.setBool('t_settings_lock', updated.blockSettingsDuringLock);
     await _bridge.syncTamperConfig(updated);
     notifyListeners();
   }
@@ -242,6 +245,12 @@ class KineticController extends ChangeNotifier {
 
   Future<void> openPermissionSettings(String target) async {
     await _bridge.openPermissionSettings(target);
+  }
+
+  Future<void> deactivateDeviceAdmin() async {
+    if (focusStatus.active) return;
+    await _bridge.deactivateDeviceAdmin();
+    await refreshSystemState();
   }
 
   int get totalScrollMinutesToday {

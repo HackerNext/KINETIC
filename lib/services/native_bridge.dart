@@ -122,4 +122,13 @@ class NativeBridge {
       await _channel.invokeMethod('openPermissionSettings', {'target': target});
     } catch (_) {}
   }
+
+  Future<bool> deactivateDeviceAdmin() async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('deactivateDeviceAdmin');
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 }

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Hard Offset Stark White Shadow -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M31,31h52v52h-52z" />
+    <!-- Outer Stark White Border -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M26,26h52v52h-52z" />
+    <!-- Inner Pure Black Frame -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M30,30h44v44h-44z" />
+    <!-- Top-Left: Sunflower Yellow #FCD34D -->
+    <path
+        android:fillColor="#FCD34D"
+        android:pathData="M34,34h16v16h-16z" />
+    <!-- Top-Right: Mint Green #4ADE80 -->
+    <path
+        android:fillColor="#4ADE80"
+        android:pathData="M54,34h16v16h-16z" />
+    <!-- Bottom-Left: Danger Red #EF4444 -->
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M34,54h16v16h-16z" />
+    <!-- Bottom-Right: Stark White #FFFFFF -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,54h16v16h-16z" />
+</vector>

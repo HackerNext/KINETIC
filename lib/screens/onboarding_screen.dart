@@ -309,24 +309,26 @@ class _FactCard extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: BrutalColors.pureBlack,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              data.tag,
-                              style: BrutalTypography.mono(
-                                10,
-                                color: BrutalColors.starkWhite,
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: BrutalColors.pureBlack,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                data.tag,
+                                style: BrutalTypography.mono(
+                                  10,
+                                  color: BrutalColors.starkWhite,
+                                ),
                               ),
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           Container(
                             width: 38,
                             height: 38,

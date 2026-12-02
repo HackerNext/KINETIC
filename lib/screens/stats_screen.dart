@@ -27,7 +27,8 @@ class StatsScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('LOCAL TELEMETRY', style: BrutalTypography.display(24)),
+                  Expanded(child: Text('LOCAL TELEMETRY', style: BrutalTypography.display(22))),
+                  const SizedBox(width: 8),
                   const BrutalBadge(
                     label: 'SQLITE · ON-DEVICE',
                     backgroundColor: BrutalColors.surfaceCharcoal,

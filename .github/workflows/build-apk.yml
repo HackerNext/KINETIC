@@ -26,7 +26,7 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Scaffold Gradle wrapper & default launcher icons safely
+      - name: Scaffold Gradle wrapper only (preserve custom KINETIC icons)
         run: |
           mkdir -p /tmp/flutter_scaffold
           cd /tmp/flutter_scaffold
@@ -37,7 +37,6 @@ jobs:
           cp -f /tmp/flutter_scaffold/android/gradlew.bat android/gradlew.bat
           mkdir -p android/gradle/wrapper
           cp -f /tmp/flutter_scaffold/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
-          cp -r /tmp/flutter_scaffold/android/app/src/main/res/mipmap-* android/app/src/main/res/
           rm -rf /tmp/flutter_scaffold
 
       - name: Install Dart dependencies

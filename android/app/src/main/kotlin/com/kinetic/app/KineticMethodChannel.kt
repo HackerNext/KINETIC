@@ -2,6 +2,7 @@ package com.kinetic.app
 
 import android.app.Activity
 import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
@@ -86,7 +87,8 @@ class KineticMethodChannel(
                     blockForceStopUninstall = call.argument<Boolean>("blockForceStopUninstall") ?: false,
                     blockAccessibilityToggle = call.argument<Boolean>("blockAccessibilityToggle") ?: false,
                     blockDateTimeChanges = call.argument<Boolean>("blockDateTimeChanges") ?: false,
-                    blockSplitScreen = call.argument<Boolean>("blockSplitScreen") ?: false
+                    blockSplitScreen = call.argument<Boolean>("blockSplitScreen") ?: false,
+                    blockSettingsDuringLock = call.argument<Boolean>("blockSettingsDuringLock") ?: false
                 )
                 prefs.saveTamperConfig(cfg)
                 result.success(true)
@@ -170,6 +172,7 @@ class KineticMethodChannel(
                     "usageStats" to hasUsageStatsPermission(),
                     "accessibility" to isAccessibilityEnabled(),
                     "batteryUnrestricted" to isBatteryOptimizationIgnored(),
+                    "deviceAdmin" to isDeviceAdminActive(),
                     "serviceRunning" to KineticAccessibilityService.isRunning
                 )
                 result.success(perms)
@@ -179,6 +182,24 @@ class KineticMethodChannel(
                 val target = call.argument<String>("target") ?: ""
                 openSystemSettings(target)
                 result.success(true)
+            }
+
+            "deactivateDeviceAdmin" -> {
+                val focus = prefs.getFocusSession()
+                if (focus.active) {
+                    result.success(false)
+                } else {
+                    try {
+                        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+                        val comp = ComponentName(context, KineticDeviceAdminReceiver::class.java)
+                        if (dpm.isAdminActive(comp)) {
+                            dpm.removeActiveAdmin(comp)
+                        }
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
             }
 
             else -> result.notImplemented()
@@ -347,7 +368,31 @@ class KineticMethodChannel(
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
+    private fun isDeviceAdminActive(): Boolean {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        val comp = ComponentName(context, KineticDeviceAdminReceiver::class.java)
+        return dpm.isAdminActive(comp)
+    }
+
     private fun openSystemSettings(target: String) {
+        if (target == "device_admin") {
+            val comp = ComponentName(context, KineticDeviceAdminReceiver::class.java)
+            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, comp)
+                putExtra(
+                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                    "Activates OS-level Uninstall Protection so KINETIC cannot be uninstalled while Tamper Guard is on."
+                )
+            }
+            try {
+                activity.startActivity(intent)
+            } catch (_: Exception) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }
+            return
+        }
+
         val intent = when (target) {
             "usage" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             "accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)

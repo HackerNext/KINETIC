@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -22,6 +23,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
 
@@ -38,6 +40,7 @@ class KineticAccessibilityService : AccessibilityService() {
 
     private var activeOverlayView: View? = null
     private var activeOverlayType: String? = null // "INTERSTITIAL" or "LOCK"
+    private var activeOverlayPkg: String? = null
     private var lastForegroundPackage: String = ""
     private var lastSurgicalBackElapsed: Long = 0L
     private var lastTamperHomeElapsed: Long = 0L
@@ -90,43 +93,69 @@ class KineticAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
-
-        if (pkg == applicationContext.packageName) {
-            removeActiveOverlay()
-            return
-        }
-
-        if (pkg == "com.android.systemui" || pkg.contains("inputmethod") || pkg.contains("keyboard")) {
-            return
-        }
-
         val eventType = event.eventType
+        val cls = event.className?.toString() ?: ""
 
-        // 1. Settings / Package Installer Tamper Protection
-        if (isSettingsOrInstaller(pkg)) {
-            checkTamperGuard(pkg)
+        // CRITICAL FIX: Ignore events emitted by our own Accessibility Overlay!
+        // Only dismiss an active overlay when the user actually navigates to KINETIC's MainActivity.
+        if (pkg == applicationContext.packageName) {
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                cls.contains("MainActivity")
+            ) {
+                removeActiveOverlay()
+                lastForegroundPackage = pkg
+            }
             return
         }
 
-        // 2. Split-Screen / Multi-Window Guard
+        // Ignore transient notifications, status bar shade, keyboards, and toasts
+        if (pkg == "com.android.systemui" ||
+            pkg.contains("inputmethod") ||
+            pkg.contains("keyboard") ||
+            cls == "android.widget.Toast"
+        ) {
+            return
+        }
+
+        // 1. Settings / Package Installer / OEM App Manager Tamper Protection
+        if (isSettingsOrInstaller(pkg)) {
+            if (checkTamperGuard(pkg, event)) {
+                return
+            }
+            // If Settings wasn't blocked by tamper guard, clear any lingering app overlay
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                removeActiveOverlay()
+                lastForegroundPackage = pkg
+            }
+            return
+        }
+
+        // 2. Launcher check — ALSO intercept home-screen long-press Uninstall dialogs for KINETIC!
+        if (launcherPackages.contains(pkg)) {
+            if (checkLauncherUninstallDialog(event)) {
+                return
+            }
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                lastForegroundPackage = pkg
+                removeActiveOverlay()
+            }
+            return
+        }
+
+        // 3. Split-Screen / Multi-Window Guard
         checkSplitScreenGuard()
 
-        // 3. Surgical Feed Blocker
+        // 4. Surgical Feed Blocker (YouTube Shorts, Instagram Reels/Explore, In-App Browsers)
         if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
             eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         ) {
-            if (checkSurgicalFeedBlocker(pkg, event.className?.toString() ?: "")) {
+            if (checkSurgicalFeedBlocker(pkg, cls)) {
                 return
             }
         }
 
-        // 4. App Interception on Window State Change
+        // 5. App Interception on Window State Change
         if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (launcherPackages.contains(pkg)) {
-                lastForegroundPackage = pkg
-                removeActiveOverlay()
-                return
-            }
             lastForegroundPackage = pkg
             evaluateAppPolicy(pkg)
         }
@@ -307,45 +336,110 @@ class KineticAccessibilityService : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_BACK)
     }
 
-    // --- SETTINGS TAMPER GUARD ---
-    private fun checkTamperGuard(pkg: String) {
+    // --- SETTINGS & UNINSTALL TAMPER GUARD ---
+    private fun checkLauncherUninstallDialog(event: AccessibilityEvent): Boolean {
         val tamper = prefs.getTamperConfig()
         val focus = prefs.getFocusSession()
-        val hasAnyRules = prefs.getRulesMap().values.any { it.mode != "OPEN" }
+        if (!tamper.blockForceStopUninstall && !focus.active) return false
 
-        if (!focus.active && !hasAnyRules) return
-
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastTamperHomeElapsed < 500L) return
-
-        val root = rootInActiveWindow ?: return
-        val screenText = collectNodeText(root).lowercase(Locale.US)
-
-        val shouldBlockForceStop = tamper.blockForceStopUninstall &&
-            screenText.contains("kinetic") &&
-            (screenText.contains("force stop") ||
-                screenText.contains("uninstall") ||
-                screenText.contains("app info") ||
-                pkg.contains("packageinstaller"))
-
-        val shouldBlockAccessibility = tamper.blockAccessibilityToggle &&
-            (focus.active || hasAnyRules) &&
-            screenText.contains("accessibility") &&
-            (screenText.contains("kinetic") || screenText.contains("downloaded apps"))
-
-        val shouldBlockDeviceAdmin = tamper.blockForceStopUninstall &&
-            screenText.contains("device admin") &&
-            screenText.contains("kinetic")
-
-        val shouldBlockDateTime = tamper.blockDateTimeChanges &&
-            (screenText.contains("date & time") ||
-                screenText.contains("set time automatically") ||
-                screenText.contains("set date"))
-
-        if (shouldBlockForceStop || shouldBlockAccessibility || shouldBlockDeviceAdmin || shouldBlockDateTime) {
-            lastTamperHomeElapsed = now
-            performGlobalAction(GLOBAL_ACTION_HOME)
+        val text = collectAllScreenText(event)
+        if (text.contains("kinetic") &&
+            (text.contains("uninstall") || text.contains("remove app") || text.contains("delete app"))
+        ) {
+            bounceTamper()
+            return true
         }
+        return false
+    }
+
+    private fun checkTamperGuard(pkg: String, event: AccessibilityEvent): Boolean {
+        val tamper = prefs.getTamperConfig()
+        val focus = prefs.getFocusSession()
+
+        // If user enabled "Block Entire Settings App During Lock" (or during active focus), bounce immediately
+        if (tamper.blockSettingsDuringLock &&
+            (focus.active || prefs.getRulesMap().values.any { it.mode != "OPEN" })
+        ) {
+            bounceTamper()
+            return true
+        }
+
+        val anyGuardEnabled = tamper.blockForceStopUninstall ||
+            tamper.blockAccessibilityToggle ||
+            tamper.blockDateTimeChanges ||
+            focus.active
+
+        if (!anyGuardEnabled) return false
+
+        val screenText = collectAllScreenText(event)
+        val lowerPkg = pkg.lowercase(Locale.US)
+        val lowerCls = (event.className?.toString() ?: "").lowercase(Locale.US)
+
+        // 1. Force-stop, Uninstall, App Info, or Device Admin deactivation for KINETIC
+        val isInstallerPkg = lowerPkg.contains("packageinstaller") ||
+            lowerPkg.contains("appdetail") ||
+            lowerPkg.contains("appmanager") ||
+            lowerCls.contains("uninstaller") ||
+            lowerCls.contains("installedappdetails") ||
+            lowerCls.contains("deviceadminadd")
+
+        val mentionsKinetic = screenText.contains("kinetic")
+
+        val shouldBlockForceStopOrUninstall = (tamper.blockForceStopUninstall || focus.active) &&
+            (
+                (mentionsKinetic && (
+                    isInstallerPkg ||
+                        screenText.contains("force stop") ||
+                        screenText.contains("uninstall") ||
+                        screenText.contains("app info") ||
+                        screenText.contains("disable") ||
+                        screenText.contains("clear data") ||
+                        screenText.contains("clear storage") ||
+                        screenText.contains("deactivate") ||
+                        screenText.contains("device admin")
+                    )) ||
+                    (lowerCls.contains("deviceadmin") && mentionsKinetic)
+                )
+
+        // 2. Accessibility settings protection
+        val shouldBlockAccessibility = (tamper.blockAccessibilityToggle || focus.active) &&
+            (
+                lowerCls.contains("accessibility") ||
+                    (screenText.contains("accessibility") && (
+                        mentionsKinetic ||
+                            screenText.contains("downloaded apps") ||
+                            screenText.contains("installed apps") ||
+                            screenText.contains("use kinetic") ||
+                            screenText.contains("shield engine")
+                        ))
+                )
+
+        // 3. Date & Time tamper protection
+        val shouldBlockDateTime = (tamper.blockDateTimeChanges || focus.active) &&
+            (
+                lowerCls.contains("datetime") ||
+                    screenText.contains("date & time") ||
+                    screenText.contains("date and time") ||
+                    screenText.contains("set time automatically") ||
+                    screenText.contains("set date")
+                )
+
+        if (shouldBlockForceStopOrUninstall || shouldBlockAccessibility || shouldBlockDateTime) {
+            bounceTamper()
+            return true
+        }
+        return false
+    }
+
+    private fun bounceTamper() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastTamperHomeElapsed < 350L) return
+        lastTamperHomeElapsed = now
+        removeActiveOverlay()
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        mainHandler.postDelayed({
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }, 80L)
     }
 
     private fun checkSplitScreenGuard() {
@@ -367,15 +461,34 @@ class KineticAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun collectNodeText(node: AccessibilityNodeInfo?, depth: Int = 0): String {
-        if (node == null || depth > 8) return ""
+    private fun collectAllScreenText(event: AccessibilityEvent): String {
         val sb = StringBuilder()
-        node.text?.let { sb.append(it).append(' ') }
-        node.contentDescription?.let { sb.append(it).append(' ') }
-        for (i in 0 until node.childCount) {
-            sb.append(collectNodeText(node.getChild(i), depth + 1))
+        event.text?.forEach { sb.append(it).append(' ') }
+        event.contentDescription?.let { sb.append(it).append(' ') }
+
+        var visited = 0
+        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 24 || visited > 320) return
+            visited++
+            node.text?.let { sb.append(it).append(' ') }
+            node.contentDescription?.let { sb.append(it).append(' ') }
+            for (i in 0 until node.childCount) {
+                walk(node.getChild(i), depth + 1)
+                if (visited > 320) break
+            }
         }
-        return sb.toString()
+
+        // Scan active window root
+        walk(rootInActiveWindow, 0)
+
+        // Also scan all interactive windows (catches OEM dialogs, bottom sheets, and split panes)
+        windows?.forEach { win ->
+            if (visited <= 320 && win.root != null) {
+                walk(win.root, 0)
+            }
+        }
+
+        return sb.toString().lowercase(Locale.US)
     }
 
     // --- NEO-BRUTALIST NATIVE OVERLAYS ---
@@ -405,9 +518,54 @@ class KineticAccessibilityService : AccessibilityService() {
         return layer
     }
 
+    private fun applyBrutalStyle(
+        view: View,
+        fillColor: Int,
+        borderColor: Int,
+        shadowColor: Int,
+        padH: Int,
+        padV: Int,
+        borderDp: Int = 3,
+        shadowDp: Int = 4
+    ) {
+        // IMPORTANT: set background FIRST, then setPadding so LayerDrawable insets never wipe padding
+        view.background = brutalBox(fillColor, borderColor, shadowColor, borderDp, shadowDp)
+        view.setPadding(dp(padH), dp(padV), dp(padH + shadowDp), dp(padV + shadowDp))
+    }
+
+    private fun wrapRootWithBackGuard(content: View, bgColor: Int): View {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(bgColor)
+            isFocusableInTouchMode = true
+            setOnKeyListener { _, keyCode, keyEvent ->
+                if (keyCode == KeyEvent.KEYCODE_BACK && keyEvent.action == KeyEvent.ACTION_UP) {
+                    removeActiveOverlay()
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        scroll.addView(
+            content,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        return scroll
+    }
+
     private fun showInterstitialOverlay(pkg: String, rule: AppRuleNative) {
         mainHandler.post {
-            if (activeOverlayType == "INTERSTITIAL" && activeOverlayView != null) return@post
+            if (activeOverlayView != null &&
+                activeOverlayType == "INTERSTITIAL" &&
+                activeOverlayPkg == pkg
+            ) {
+                return@post
+            }
             removeActiveOverlayInternal()
 
             val bgPitch = Color.parseColor("#0D0D0D")
@@ -421,26 +579,28 @@ class KineticAccessibilityService : AccessibilityService() {
             var selectedMinutes = rule.sessionMinutes.coerceIn(2, 10)
             var breatheRemainingSec = 8
 
-            val root = LinearLayout(this).apply {
+            val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(bgPitch)
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(20), dp(48), dp(20), dp(28))
+                setPadding(dp(20), dp(52), dp(20), dp(36))
             }
 
             val badge = TextView(this).apply {
                 text = "● KINETIC FRICTION INTERCEPT"
                 setTextColor(pureBlack)
-                textSize = 12f
+                textSize = 11f
                 typeface = Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(12), dp(6), dp(12), dp(6))
-                background = brutalBox(accentYellow, pureBlack, starkWhite, 2, 3)
             }
-            root.addView(badge, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ))
+            applyBrutalStyle(badge, accentYellow, pureBlack, starkWhite, 12, 7, 2, 3)
+            content.addView(
+                badge,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
 
             val appName = getAppLabel(pkg).uppercase(Locale.US)
             val title = TextView(this).apply {
@@ -449,20 +609,20 @@ class KineticAccessibilityService : AccessibilityService() {
                 textSize = 26f
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, dp(20), 0, dp(12))
+                setPadding(0, dp(22), 0, dp(12))
             }
-            root.addView(title)
+            content.addView(title)
 
             // 8-Second Breathing Square Container
             val breathContainer = FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(140), dp(140)).apply {
-                    topMargin = dp(8)
+                layoutParams = LinearLayout.LayoutParams(dp(150), dp(150)).apply {
+                    topMargin = dp(6)
                     bottomMargin = dp(12)
                 }
             }
             val breathSquare = View(this).apply {
                 background = brutalBox(accentYellow, pureBlack, starkWhite, 3, 4)
-                layoutParams = FrameLayout.LayoutParams(dp(80), dp(80), Gravity.CENTER)
+                layoutParams = FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER)
             }
             val breathLabel = TextView(this).apply {
                 text = "BREATHE\n8S"
@@ -479,9 +639,9 @@ class KineticAccessibilityService : AccessibilityService() {
             }
             breathContainer.addView(breathSquare)
             breathContainer.addView(breathLabel)
-            root.addView(breathContainer)
+            content.addView(breathContainer)
 
-            breatheAnimator = ValueAnimator.ofFloat(0.75f, 1.35f).apply {
+            breatheAnimator = ValueAnimator.ofFloat(0.80f, 1.32f).apply {
                 duration = 4000L
                 repeatCount = ValueAnimator.INFINITE
                 repeatMode = ValueAnimator.REVERSE
@@ -494,26 +654,26 @@ class KineticAccessibilityService : AccessibilityService() {
                 start()
             }
 
-            // Secondary Proceed Button declared early so chip updates reflect immediately
+            // Secondary Proceed Button declared early
             val proceedBtn = TextView(this).apply {
                 text = "WAIT 8S TO PROCEED..."
                 setTextColor(Color.parseColor("#888888"))
-                textSize = 13f
+                textSize = 12f
                 gravity = Gravity.CENTER
                 typeface = Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                background = brutalBox(surfaceCharcoal, starkWhite, starkWhite, 2, 3)
                 isEnabled = false
             }
+            applyBrutalStyle(proceedBtn, surfaceCharcoal, starkWhite, starkWhite, 16, 14, 2, 3)
 
             fun updateProceedLabel() {
                 if (proceedBtn.isEnabled) {
-                    proceedBtn.text = "PROCEED FOR ${selectedMinutes}M (${selectedIntent.uppercase(Locale.US)})"
+                    proceedBtn.text =
+                        "PROCEED FOR ${selectedMinutes}M (${selectedIntent.uppercase(Locale.US)})"
                 }
             }
 
-            // Intent Tag Selector
+            // Intent Tag Selector (evenly weighted so zero horizontal clipping)
             val intentHeader = TextView(this).apply {
                 text = "SELECT INTENT TAG"
                 setTextColor(starkWhite)
@@ -522,7 +682,7 @@ class KineticAccessibilityService : AccessibilityService() {
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(0, dp(8), 0, dp(8))
             }
-            root.addView(intentHeader)
+            content.addView(intentHeader)
 
             val intentRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -535,10 +695,13 @@ class KineticAccessibilityService : AccessibilityService() {
                 intentButtons.forEachIndexed { idx, tv ->
                     val chosen = intents[idx] == selectedIntent
                     tv.setTextColor(if (chosen) pureBlack else starkWhite)
-                    tv.background = brutalBox(
+                    applyBrutalStyle(
+                        tv,
                         fillColor = if (chosen) accentYellow else surfaceCharcoal,
                         borderColor = if (chosen) pureBlack else starkWhite,
                         shadowColor = starkWhite,
+                        padH = 6,
+                        padV = 9,
                         borderDp = 2,
                         shadowDp = 3
                     )
@@ -550,23 +713,31 @@ class KineticAccessibilityService : AccessibilityService() {
                 val tv = TextView(this).apply {
                     text = tag.uppercase(Locale.US)
                     textSize = 10f
+                    gravity = Gravity.CENTER
+                    maxLines = 2
                     typeface = Typeface.MONOSPACE
                     setTypeface(typeface, Typeface.BOLD)
-                    setPadding(dp(8), dp(8), dp(8), dp(8))
                     setOnClickListener {
                         selectedIntent = tag
                         refreshIntentStyles()
                     }
                 }
                 val lp = LinearLayout.LayoutParams(
+                    0,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
+                    1f
                 ).apply { setMargins(dp(4), 0, dp(4), 0) }
                 intentButtons.add(tv)
                 intentRow.addView(tv, lp)
             }
             refreshIntentStyles()
-            root.addView(intentRow)
+            content.addView(
+                intentRow,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
 
             // Session Timer Selector (2m, 5m, 10m)
             val timerHeader = TextView(this).apply {
@@ -575,9 +746,9 @@ class KineticAccessibilityService : AccessibilityService() {
                 textSize = 11f
                 typeface = Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, dp(16), 0, dp(8))
+                setPadding(0, dp(18), 0, dp(8))
             }
-            root.addView(timerHeader)
+            content.addView(timerHeader)
 
             val timerRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -590,10 +761,13 @@ class KineticAccessibilityService : AccessibilityService() {
                 timerButtons.forEachIndexed { idx, tv ->
                     val chosen = durations[idx] == selectedMinutes
                     tv.setTextColor(if (chosen) pureBlack else starkWhite)
-                    tv.background = brutalBox(
+                    applyBrutalStyle(
+                        tv,
                         fillColor = if (chosen) accentYellow else surfaceCharcoal,
                         borderColor = if (chosen) pureBlack else starkWhite,
                         shadowColor = starkWhite,
+                        padH = 14,
+                        padV = 10,
                         borderDp = 2,
                         shadowDp = 3
                     )
@@ -605,23 +779,30 @@ class KineticAccessibilityService : AccessibilityService() {
                 val tv = TextView(this).apply {
                     text = "${mins}M"
                     textSize = 13f
+                    gravity = Gravity.CENTER
                     typeface = Typeface.MONOSPACE
                     setTypeface(typeface, Typeface.BOLD)
-                    setPadding(dp(18), dp(10), dp(18), dp(10))
                     setOnClickListener {
                         selectedMinutes = mins
                         refreshTimerStyles()
                     }
                 }
                 val lp = LinearLayout.LayoutParams(
+                    0,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
+                    1f
                 ).apply { setMargins(dp(6), 0, dp(6), 0) }
                 timerButtons.add(tv)
                 timerRow.addView(tv, lp)
             }
             refreshTimerStyles()
-            root.addView(timerRow)
+            content.addView(
+                timerRow,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
 
             // Primary Mint CTA: RETURN TO WORK
             val returnBtn = TextView(this).apply {
@@ -630,18 +811,20 @@ class KineticAccessibilityService : AccessibilityService() {
                 textSize = 16f
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(20), dp(16), dp(20), dp(16))
-                background = brutalBox(accentMint, pureBlack, starkWhite, 3, 4)
                 setOnClickListener {
                     prefs.incrementImpulsesDeflected()
                     removeActiveOverlay()
                     performGlobalAction(GLOBAL_ACTION_HOME)
                 }
             }
-            root.addView(returnBtn, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(28) })
+            applyBrutalStyle(returnBtn, accentMint, pureBlack, starkWhite, 18, 16, 3, 4)
+            content.addView(
+                returnBtn,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(26) }
+            )
 
             proceedBtn.setOnClickListener {
                 val now = SystemClock.elapsedRealtime()
@@ -651,10 +834,13 @@ class KineticAccessibilityService : AccessibilityService() {
                 scheduleAutoEject(pkg, sessionMs, rule.cooldownMinutes)
                 removeActiveOverlay()
             }
-            root.addView(proceedBtn, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(14) })
+            content.addView(
+                proceedBtn,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(14) }
+            )
 
             overlayTickRunnable = object : Runnable {
                 override fun run() {
@@ -673,7 +859,8 @@ class KineticAccessibilityService : AccessibilityService() {
             }
             mainHandler.post(overlayTickRunnable!!)
 
-            attachOverlayView(root, "INTERSTITIAL")
+            val root = wrapRootWithBackGuard(content, bgPitch)
+            attachOverlayView(root, "INTERSTITIAL", pkg)
         }
     }
 
@@ -684,6 +871,12 @@ class KineticAccessibilityService : AccessibilityService() {
         showCooldownTrigger: Boolean
     ) {
         mainHandler.post {
+            if (activeOverlayView != null &&
+                activeOverlayType == "LOCK" &&
+                activeOverlayPkg == blockedPkg
+            ) {
+                return@post
+            }
             removeActiveOverlayInternal()
 
             val bgPitch = Color.parseColor("#0D0D0D")
@@ -693,17 +886,16 @@ class KineticAccessibilityService : AccessibilityService() {
             val starkWhite = Color.WHITE
             val pureBlack = Color.BLACK
 
-            val root = LinearLayout(this).apply {
+            val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(bgPitch)
-                setPadding(dp(20), dp(48), dp(20), dp(24))
+                setPadding(dp(20), dp(52), dp(20), dp(32))
             }
 
             val hazardCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(20), dp(24), dp(20), dp(24))
-                background = brutalBox(accentYellow, pureBlack, starkWhite, 3, 5)
             }
+            applyBrutalStyle(hazardCard, accentYellow, pureBlack, starkWhite, 20, 24, 3, 5)
 
             val reasonTag = TextView(this).apply {
                 text = "● $reason"
@@ -711,13 +903,15 @@ class KineticAccessibilityService : AccessibilityService() {
                 textSize = 11f
                 typeface = Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(10), dp(5), dp(10), dp(5))
-                background = brutalBox(pureBlack, pureBlack, starkWhite, 2, 2)
             }
-            hazardCard.addView(reasonTag, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ))
+            applyBrutalStyle(reasonTag, pureBlack, pureBlack, starkWhite, 10, 6, 2, 2)
+            hazardCard.addView(
+                reasonTag,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
 
             val lockedHeading = TextView(this).apply {
                 text = "ACCESS SEALED"
@@ -747,10 +941,13 @@ class KineticAccessibilityService : AccessibilityService() {
             }
             hazardCard.addView(countdownView)
 
-            root.addView(hazardCard, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ))
+            content.addView(
+                hazardCard,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
 
             val exitBtn = TextView(this).apply {
                 text = "EXIT TO HOME SCREEN"
@@ -758,17 +955,19 @@ class KineticAccessibilityService : AccessibilityService() {
                 textSize = 15f
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(18), dp(16), dp(18), dp(16))
-                background = brutalBox(surfaceCharcoal, starkWhite, starkWhite, 3, 4)
                 setOnClickListener {
                     removeActiveOverlay()
                     performGlobalAction(GLOBAL_ACTION_HOME)
                 }
             }
-            root.addView(exitBtn, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(20) })
+            applyBrutalStyle(exitBtn, surfaceCharcoal, starkWhite, starkWhite, 18, 16, 3, 4)
+            content.addView(
+                exitBtn,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(22) }
+            )
 
             if (showCooldownTrigger) {
                 val cooldownBtn = TextView(this).apply {
@@ -778,8 +977,6 @@ class KineticAccessibilityService : AccessibilityService() {
                     gravity = Gravity.CENTER
                     typeface = Typeface.MONOSPACE
                     setTypeface(typeface, Typeface.BOLD)
-                    setPadding(dp(14), dp(12), dp(14), dp(12))
-                    background = brutalBox(dangerRed, pureBlack, starkWhite, 3, 3)
                     setOnClickListener {
                         val session = prefs.getFocusSession()
                         if (session.active && session.cooldownUnlockRequestedAtElapsedMs == 0L) {
@@ -790,15 +987,15 @@ class KineticAccessibilityService : AccessibilityService() {
                         text = "COOLDOWN TIMER STARTED (15:00)"
                     }
                 }
-                root.addView(cooldownBtn, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(14) })
+                applyBrutalStyle(cooldownBtn, dangerRed, pureBlack, starkWhite, 14, 12, 3, 3)
+                content.addView(
+                    cooldownBtn,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(14) }
+                )
             }
-
-            root.addView(View(this), LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-            ))
 
             val dockPackages = prefs.getEmergencyDock()
             if (dockPackages.isNotEmpty()) {
@@ -808,9 +1005,9 @@ class KineticAccessibilityService : AccessibilityService() {
                     textSize = 11f
                     typeface = Typeface.MONOSPACE
                     setTypeface(typeface, Typeface.BOLD)
-                    setPadding(0, 0, 0, dp(8))
+                    setPadding(0, dp(32), 0, dp(8))
                 }
-                root.addView(dockHeader)
+                content.addView(dockHeader)
 
                 val dockRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -824,8 +1021,6 @@ class KineticAccessibilityService : AccessibilityService() {
                         gravity = Gravity.CENTER
                         typeface = Typeface.MONOSPACE
                         setTypeface(typeface, Typeface.BOLD)
-                        setPadding(dp(8), dp(10), dp(8), dp(10))
-                        background = brutalBox(starkWhite, pureBlack, accentYellow, 2, 3)
                         setOnClickListener {
                             removeActiveOverlay()
                             val launch = packageManager.getLaunchIntentForPackage(dockPkg)
@@ -835,14 +1030,18 @@ class KineticAccessibilityService : AccessibilityService() {
                             }
                         }
                     }
+                    applyBrutalStyle(chip, starkWhite, pureBlack, accentYellow, 6, 10, 2, 3)
                     val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                         .apply { setMargins(dp(3), 0, dp(3), 0) }
                     dockRow.addView(chip, lp)
                 }
-                root.addView(dockRow, LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ))
+                content.addView(
+                    dockRow,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                )
             }
 
             if (remainingMs > 0L) {
@@ -861,23 +1060,29 @@ class KineticAccessibilityService : AccessibilityService() {
                 mainHandler.post(overlayTickRunnable!!)
             }
 
-            attachOverlayView(root, "LOCK")
+            val root = wrapRootWithBackGuard(content, bgPitch)
+            attachOverlayView(root, "LOCK", blockedPkg)
         }
     }
 
-    private fun attachOverlayView(view: View, type: String) {
+    private fun attachOverlayView(view: View, type: String, pkg: String) {
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_FULLSCREEN,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.OPAQUE
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            params.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         try {
             windowManager.addView(view, params)
+            view.requestFocus()
             activeOverlayView = view
             activeOverlayType = type
+            activeOverlayPkg = pkg
         } catch (_: Exception) {
         }
     }
@@ -899,13 +1104,20 @@ class KineticAccessibilityService : AccessibilityService() {
         }
         activeOverlayView = null
         activeOverlayType = null
+        activeOverlayPkg = null
     }
 
     private fun isSettingsOrInstaller(pkg: String): Boolean {
-        return pkg == "com.android.settings" ||
-            pkg == "com.android.packageinstaller" ||
-            pkg == "com.google.android.packageinstaller" ||
-            pkg == "com.samsung.android.packageinstaller"
+        val p = pkg.lowercase(Locale.US)
+        return p == "com.android.settings" ||
+            p.contains("settings") && (p.startsWith("com.android.") || p.startsWith("com.oplus.") || p.startsWith("com.coloros.") || p.startsWith("com.oneplus.") || p.startsWith("com.samsung.") || p.startsWith("com.miui.") || p.startsWith("com.vivo.") || p.startsWith("com.realme.")) ||
+            p.contains("packageinstaller") ||
+            p.contains("appdetail") ||
+            p.contains("appmanager") ||
+            p.contains("securitycenter") ||
+            p.contains("safecenter") ||
+            p.contains("securitypermission") ||
+            p.contains("permissioncontroller")
     }
 
     private fun getAppLabel(pkg: String): String {

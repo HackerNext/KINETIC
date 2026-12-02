@@ -225,7 +225,10 @@ class _AppsScreenState extends State<AppsScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            return Container(
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Container(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
               decoration: const BoxDecoration(
                 color: BrutalColors.bgPitch,
@@ -296,6 +299,8 @@ class _AppsScreenState extends State<AppsScreen> {
                     ),
                   ),
                 ],
+              ),
+            ),
               ),
             );
           },
@@ -376,7 +381,7 @@ class _AppRuleCard extends StatelessWidget {
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: app.iconBytes != null
-                    ? Image.memory(app.iconBytes!, fit: BoxFit.cover)
+                    ? Image.memory(app.iconBytes!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.apps, color: BrutalColors.starkWhite))
                     : const Icon(
                         Icons.apps,
                         color: BrutalColors.starkWhite,

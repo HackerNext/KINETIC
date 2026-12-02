@@ -129,12 +129,14 @@ class TamperConfig {
   final bool blockAccessibilityToggle;
   final bool blockDateTimeChanges;
   final bool blockSplitScreen;
+  final bool blockSettingsDuringLock;
 
   const TamperConfig({
     this.blockForceStopUninstall = false,
     this.blockAccessibilityToggle = false,
     this.blockDateTimeChanges = false,
     this.blockSplitScreen = false,
+    this.blockSettingsDuringLock = false,
   });
 
   TamperConfig copyWith({
@@ -142,6 +144,7 @@ class TamperConfig {
     bool? blockAccessibilityToggle,
     bool? blockDateTimeChanges,
     bool? blockSplitScreen,
+    bool? blockSettingsDuringLock,
   }) {
     return TamperConfig(
       blockForceStopUninstall:
@@ -150,6 +153,8 @@ class TamperConfig {
           blockAccessibilityToggle ?? this.blockAccessibilityToggle,
       blockDateTimeChanges: blockDateTimeChanges ?? this.blockDateTimeChanges,
       blockSplitScreen: blockSplitScreen ?? this.blockSplitScreen,
+      blockSettingsDuringLock:
+          blockSettingsDuringLock ?? this.blockSettingsDuringLock,
     );
   }
 
@@ -158,6 +163,7 @@ class TamperConfig {
         'blockAccessibilityToggle': blockAccessibilityToggle,
         'blockDateTimeChanges': blockDateTimeChanges,
         'blockSplitScreen': blockSplitScreen,
+        'blockSettingsDuringLock': blockSettingsDuringLock,
       };
 }
 
@@ -227,22 +233,26 @@ class PermissionStatus {
   final bool usageStats;
   final bool accessibility;
   final bool batteryUnrestricted;
+  final bool deviceAdmin;
   final bool serviceRunning;
 
   const PermissionStatus({
     this.usageStats = false,
     this.accessibility = false,
     this.batteryUnrestricted = false,
+    this.deviceAdmin = false,
     this.serviceRunning = false,
   });
 
-  bool get allHealthy => usageStats && accessibility && batteryUnrestricted;
+  bool get allHealthy =>
+      usageStats && accessibility && batteryUnrestricted && deviceAdmin;
 
   factory PermissionStatus.fromMap(Map<dynamic, dynamic> map) {
     return PermissionStatus(
       usageStats: map['usageStats'] as bool? ?? false,
       accessibility: map['accessibility'] as bool? ?? false,
       batteryUnrestricted: map['batteryUnrestricted'] as bool? ?? false,
+      deviceAdmin: map['deviceAdmin'] as bool? ?? false,
       serviceRunning: map['serviceRunning'] as bool? ?? false,
     );
   }

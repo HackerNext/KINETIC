@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KINETIC</string>
+    <string name="device_admin_desc">Prevents impulse uninstallation of KINETIC while Tamper Guard or a Focus Session is active.</string>
+</resources>

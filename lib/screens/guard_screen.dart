@@ -15,6 +15,7 @@ class GuardScreen extends StatelessWidget {
       builder: (context, _) {
         final perms = controller.permissions;
         final tamper = controller.tamperConfig;
+        final isLocked = controller.focusStatus.active;
 
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
@@ -24,7 +25,7 @@ class GuardScreen extends StatelessWidget {
               Text('TAMPER GUARD & DOCK', style: BrutalTypography.display(24)),
               const SizedBox(height: 4),
               Text(
-                'Hardened native permissions and anti-bypass locks.',
+                'OS-level uninstall lock, native permissions, and anti-bypass shields.',
                 style: BrutalTypography.body(13, color: BrutalColors.mutedGray),
               ),
               const SizedBox(height: 18),
@@ -32,17 +33,34 @@ class GuardScreen extends StatelessWidget {
               Text('CORE ANDROID PERMISSIONS', style: BrutalTypography.mono(11)),
               const SizedBox(height: 10),
               _PermissionCard(
-                title: 'USAGE ACCESS',
-                subtitle: 'Reads local foreground app time for analytics',
-                granted: perms.usageStats,
-                onTap: () => controller.openPermissionSettings('usage'),
+                title: 'UNINSTALL PROTECTION (DEVICE ADMIN)',
+                subtitle: perms.deviceAdmin
+                    ? 'Active — Android blocks uninstallation. Tap to deactivate (only when unlocked).'
+                    : 'Required so Android OS physically disables the Uninstall button for KINETIC.',
+                granted: perms.deviceAdmin,
+                onTap: () {
+                  if (perms.deviceAdmin) {
+                    if (!isLocked) {
+                      controller.deactivateDeviceAdmin();
+                    }
+                  } else {
+                    controller.openPermissionSettings('device_admin');
+                  }
+                },
               ),
               const SizedBox(height: 10),
               _PermissionCard(
                 title: 'ACCESSIBILITY SERVICE',
-                subtitle: 'Powers real-time interception, Shorts blocking & overlays',
+                subtitle: 'Powers real-time interception, Shorts blocking & Settings tamper guard',
                 granted: perms.accessibility && perms.serviceRunning,
                 onTap: () => controller.openPermissionSettings('accessibility'),
+              ),
+              const SizedBox(height: 10),
+              _PermissionCard(
+                title: 'USAGE ACCESS',
+                subtitle: 'Reads local foreground app time for analytics',
+                granted: perms.usageStats,
+                onTap: () => controller.openPermissionSettings('usage'),
               ),
               const SizedBox(height: 10),
               _PermissionCard(
@@ -54,7 +72,20 @@ class GuardScreen extends StatelessWidget {
 
               const SizedBox(height: 22),
 
-              Text('SETTINGS TAMPER PROTECTION', style: BrutalTypography.mono(11)),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('SETTINGS TAMPER PROTECTION',
+                      style: BrutalTypography.mono(11)),
+                  if (isLocked)
+                    const BrutalBadge(
+                      label: 'LOCKED IN SESSION',
+                      backgroundColor: BrutalColors.dangerRed,
+                      textColor: BrutalColors.pureBlack,
+                      borderColor: BrutalColors.pureBlack,
+                    ),
+                ],
+              ),
               const SizedBox(height: 10),
               BrutalCard(
                 borderColor: BrutalColors.dangerRed,
@@ -62,23 +93,43 @@ class GuardScreen extends StatelessWidget {
                   children: [
                     _GuardToggleRow(
                       title: 'BLOCK FORCE-STOP & UNINSTALL IN APP INFO',
+                      subtitle:
+                          'Blocks App Info, Device Admin deactivation & launcher uninstall popups',
                       value: tamper.blockForceStopUninstall,
+                      locked: isLocked,
                       onChanged: (v) => controller.updateTamperConfig(
                         tamper.copyWith(blockForceStopUninstall: v),
                       ),
                     ),
                     const Divider(color: Color(0xFF2A2A2A), height: 22),
                     _GuardToggleRow(
-                      title: 'BLOCK ACCESSIBILITY TOGGLE DURING LOCK',
+                      title: 'BLOCK ACCESSIBILITY TOGGLE IN SETTINGS',
+                      subtitle:
+                          'Prevents turning off KINETIC Shield Engine in Android Accessibility',
                       value: tamper.blockAccessibilityToggle,
+                      locked: isLocked,
                       onChanged: (v) => controller.updateTamperConfig(
                         tamper.copyWith(blockAccessibilityToggle: v),
                       ),
                     ),
                     const Divider(color: Color(0xFF2A2A2A), height: 22),
                     _GuardToggleRow(
+                      title: 'BLOCK ENTIRE SETTINGS APP DURING LOCK',
+                      subtitle:
+                          'Immediately bounces out of Settings while rules or a Focus Session are active (Quick Settings Wi-Fi/Brightness still work)',
+                      value: tamper.blockSettingsDuringLock,
+                      locked: isLocked,
+                      onChanged: (v) => controller.updateTamperConfig(
+                        tamper.copyWith(blockSettingsDuringLock: v),
+                      ),
+                    ),
+                    const Divider(color: Color(0xFF2A2A2A), height: 22),
+                    _GuardToggleRow(
                       title: 'BLOCK DATE & TIME CHANGES',
+                      subtitle:
+                          'Blocks System Date & Time settings in addition to monotonic kernel timers',
                       value: tamper.blockDateTimeChanges,
+                      locked: isLocked,
                       onChanged: (v) => controller.updateTamperConfig(
                         tamper.copyWith(blockDateTimeChanges: v),
                       ),
@@ -86,7 +137,10 @@ class GuardScreen extends StatelessWidget {
                     const Divider(color: Color(0xFF2A2A2A), height: 22),
                     _GuardToggleRow(
                       title: 'BLOCK SPLIT-SCREEN / FLOATING WINDOWS',
+                      subtitle:
+                          'Prevents multi-window bypasses during Focus Sessions',
                       value: tamper.blockSplitScreen,
+                      locked: isLocked,
                       onChanged: (v) => controller.updateTamperConfig(
                         tamper.copyWith(blockSplitScreen: v),
                       ),
@@ -294,29 +348,49 @@ class _PermissionCard extends StatelessWidget {
 
 class _GuardToggleRow extends StatelessWidget {
   final String title;
+  final String subtitle;
   final bool value;
+  final bool locked;
   final ValueChanged<bool> onChanged;
 
   const _GuardToggleRow({
     required this.title,
+    required this.subtitle,
     required this.value,
+    required this.locked,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(title, style: BrutalTypography.mono(11)),
-        ),
-        const SizedBox(width: 12),
-        BrutalSwitch(
-          value: value,
-          activeColor: BrutalColors.dangerRed,
-          onChanged: onChanged,
-        ),
-      ],
+    return Opacity(
+      opacity: locked ? 0.55 : 1.0,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: BrutalTypography.mono(11)),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: BrutalTypography.body(
+                    11,
+                    color: BrutalColors.mutedGray,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          BrutalSwitch(
+            value: value,
+            activeColor: BrutalColors.dangerRed,
+            onChanged: locked ? (_) {} : onChanged,
+          ),
+        ],
+      ),
     );
   }
 }

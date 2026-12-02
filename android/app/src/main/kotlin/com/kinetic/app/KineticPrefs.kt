@@ -27,7 +27,8 @@ data class TamperConfigNative(
     val blockForceStopUninstall: Boolean,
     val blockAccessibilityToggle: Boolean,
     val blockDateTimeChanges: Boolean,
-    val blockSplitScreen: Boolean
+    val blockSplitScreen: Boolean,
+    val blockSettingsDuringLock: Boolean
 )
 
 data class FocusSessionNative(
@@ -65,7 +66,7 @@ class KineticPrefs(context: Context) {
     private fun todayKey(): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
-    // --- APP RULES (CLEAN EMPTY DEFAULT) ---
+    // --- APP RULES ---
     fun saveRules(rules: List<AppRuleNative>) {
         val arr = JSONArray()
         for (rule in rules) {
@@ -76,6 +77,10 @@ class KineticPrefs(context: Context) {
             obj.put("sessionMinutes", rule.sessionMinutes)
             obj.put("cooldownMinutes", rule.cooldownMinutes)
             arr.put(obj)
+            if (rule.mode == "OPEN") {
+                clearAppSessionExpiry(rule.packageName)
+                clearAppCooldownExpiry(rule.packageName)
+            }
         }
         prefs.edit().putString(KEY_RULES, arr.toString()).apply()
     }
@@ -101,7 +106,7 @@ class KineticPrefs(context: Context) {
         return map
     }
 
-    // --- SURGICAL BLOCKERS (ALL FALSE ON CLEAN INSTALL) ---
+    // --- SURGICAL BLOCKERS ---
     fun saveSurgicalConfig(config: SurgicalConfigNative) {
         val obj = JSONObject()
         obj.put("blockYoutubeShorts", config.blockYoutubeShorts)
@@ -128,13 +133,14 @@ class KineticPrefs(context: Context) {
         }
     }
 
-    // --- TAMPER GUARD (ALL FALSE ON CLEAN INSTALL) ---
+    // --- TAMPER GUARD ---
     fun saveTamperConfig(config: TamperConfigNative) {
         val obj = JSONObject()
         obj.put("blockForceStopUninstall", config.blockForceStopUninstall)
         obj.put("blockAccessibilityToggle", config.blockAccessibilityToggle)
         obj.put("blockDateTimeChanges", config.blockDateTimeChanges)
         obj.put("blockSplitScreen", config.blockSplitScreen)
+        obj.put("blockSettingsDuringLock", config.blockSettingsDuringLock)
         prefs.edit().putString(KEY_TAMPER, obj.toString()).apply()
     }
 
@@ -143,7 +149,8 @@ class KineticPrefs(context: Context) {
             blockForceStopUninstall = false,
             blockAccessibilityToggle = false,
             blockDateTimeChanges = false,
-            blockSplitScreen = false
+            blockSplitScreen = false,
+            blockSettingsDuringLock = false
         )
         return try {
             val obj = JSONObject(raw)
@@ -151,10 +158,11 @@ class KineticPrefs(context: Context) {
                 blockForceStopUninstall = obj.optBoolean("blockForceStopUninstall", false),
                 blockAccessibilityToggle = obj.optBoolean("blockAccessibilityToggle", false),
                 blockDateTimeChanges = obj.optBoolean("blockDateTimeChanges", false),
-                blockSplitScreen = obj.optBoolean("blockSplitScreen", false)
+                blockSplitScreen = obj.optBoolean("blockSplitScreen", false),
+                blockSettingsDuringLock = obj.optBoolean("blockSettingsDuringLock", false)
             )
         } catch (_: Exception) {
-            TamperConfigNative(false, false, false, false)
+            TamperConfigNative(false, false, false, false, false)
         }
     }
 
@@ -358,6 +366,12 @@ class KineticPrefs(context: Context) {
     fun getAppCooldownExpiry(packageName: String): Long {
         val obj = JSONObject(prefs.getString(KEY_COOLDOWNS, "{}") ?: "{}")
         return obj.optLong(packageName, 0L)
+    }
+
+    fun clearAppCooldownExpiry(packageName: String) {
+        val obj = JSONObject(prefs.getString(KEY_COOLDOWNS, "{}") ?: "{}")
+        obj.remove(packageName)
+        prefs.edit().putString(KEY_COOLDOWNS, obj.toString()).apply()
     }
 
     // --- IMPULSES DEFLECTED ---
