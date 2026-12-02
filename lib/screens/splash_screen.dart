@@ -111,7 +111,6 @@ class _KineticSplashScreenState extends State<KineticSplashScreen>
             opacity: exitFade,
             child: Stack(
               children: [
-                // Subtle diagonal hazard stripe backdrop band
                 Positioned.fill(
                   child: CustomPaint(
                     painter: const HazardStripePainter(
@@ -128,8 +127,6 @@ class _KineticSplashScreenState extends State<KineticSplashScreen>
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const Spacer(),
-
-                        // 4-Square Neo-Brutalist Emblem snapping into lock
                         Transform.rotate(
                           angle: (1.0 - snap.clamp(0.0, 1.0)) * (-math.pi / 6),
                           child: Container(
@@ -184,10 +181,7 @@ class _KineticSplashScreenState extends State<KineticSplashScreen>
                             ),
                           ),
                         ),
-
                         const SizedBox(height: 30),
-
-                        // Wordmark Slam + Yellow Highlighter Wipe
                         Transform.translate(
                           offset: Offset(0, slamOffset),
                           child: Opacity(
@@ -238,63 +232,37 @@ class _KineticSplashScreenState extends State<KineticSplashScreen>
                             ),
                           ),
                         ),
-
                         const Spacer(),
-
-                        // Tactile Monospace Boot Bar
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  '● LOCAL SHIELD ENGINE',
-                                  style: BrutalTypography.mono(
-                                    10,
-                                    color: BrutalColors.accentMint,
-                                  ),
-                                ),
-                                Text(
-                                  '${(_bootBar.value * 100).round()}%',
-                                  style: BrutalTypography.mono(
-                                    10,
-                                    color: BrutalColors.accentYellow,
-                                  ),
-                                ),
-                              ],
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            '${(_bootBar.value * 100).round()}%',
+                            style: BrutalTypography.mono(
+                              10,
+                              color: BrutalColors.accentYellow,
                             ),
-                            const SizedBox(height: 8),
-                            Container(
-                              height: 14,
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                color: BrutalColors.surfaceCharcoal,
-                                border: Border.all(
-                                  color: BrutalColors.starkWhite,
-                                  width: 2.5,
-                                ),
-                              ),
-                              child: FractionallySizedBox(
-                                alignment: Alignment.centerLeft,
-                                widthFactor: _bootBar.value.clamp(0.0, 1.0),
-                                child: Container(
-                                  color: BrutalColors.accentYellow,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '100% OFFLINE · ZERO CLOUD · ZERO TELEMETRY',
-                              style: BrutalTypography.mono(
-                                9,
-                                color: BrutalColors.mutedGray,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-
-                        const SizedBox(height: 28),
+                        const SizedBox(height: 6),
+                        Container(
+                          height: 14,
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: BrutalColors.surfaceCharcoal,
+                            border: Border.all(
+                              color: BrutalColors.starkWhite,
+                              width: 2.5,
+                            ),
+                          ),
+                          child: FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: _bootBar.value.clamp(0.0, 1.0),
+                            child: Container(
+                              color: BrutalColors.accentYellow,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 36),
                       ],
                     ),
                   ),

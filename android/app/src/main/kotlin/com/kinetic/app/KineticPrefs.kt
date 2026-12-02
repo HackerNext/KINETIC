@@ -35,9 +35,11 @@ data class FocusSessionNative(
     val active: Boolean,
     val mode: String, // "BLOCKLIST" or "ALLOWLIST"
     val strictCooldown: Boolean,
+    val startedAtElapsedMs: Long,
     val endElapsedRealtimeMs: Long,
     val remainingMsBackup: Long,
     val durationMinutes: Int,
+    val punishmentMinutesIncluded: Int,
     val allowlistPackages: Set<String>,
     val cooldownUnlockRequestedAtElapsedMs: Long // 0 if not requested
 )
@@ -53,6 +55,9 @@ class KineticPrefs(context: Context) {
         private const val KEY_TAMPER = "tamper_config_json"
         private const val KEY_EMERGENCY_DOCK = "emergency_dock_json"
         private const val KEY_FOCUS = "focus_session_json"
+        private const val KEY_PENDING_COMPLETED = "pending_completed_focus_json"
+        private const val KEY_PENALTY_PACKAGES = "penalty_blocked_packages_json"
+        private const val KEY_PENALTY_DATE = "penalty_blocked_date"
         private const val KEY_DAILY_OPENS = "daily_opens_json"
         private const val KEY_DAILY_OPENS_DATE = "daily_opens_date"
         private const val KEY_IMPULSES_DEFLECTED = "impulses_deflected_total"
@@ -63,7 +68,7 @@ class KineticPrefs(context: Context) {
         const val STRICT_COOLDOWN_MS = 15L * 60L * 1000L
     }
 
-    private fun todayKey(): String =
+    fun todayKey(): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     // --- APP RULES ---
@@ -186,15 +191,93 @@ class KineticPrefs(context: Context) {
         return list
     }
 
+    // --- FULL-DAY CAT NEGLECT PENALTY BLOCKS ---
+    fun savePenaltyBlocks(dateKey: String, packages: List<String>) {
+        val arr = JSONArray()
+        packages.forEach { arr.put(it) }
+        prefs.edit()
+            .putString(KEY_PENALTY_DATE, dateKey)
+            .putString(KEY_PENALTY_PACKAGES, arr.toString())
+            .apply()
+    }
+
+    fun getActivePenaltyPackagesForToday(): Set<String> {
+        val storedDate = prefs.getString(KEY_PENALTY_DATE, "") ?: ""
+        if (storedDate != todayKey()) return emptySet()
+        val raw = prefs.getString(KEY_PENALTY_PACKAGES, "[]") ?: "[]"
+        val set = mutableSetOf<String>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                set.add(arr.getString(i))
+            }
+        } catch (_: Exception) {
+        }
+        return set
+    }
+
+    // --- PENDING COMPLETED FOCUS SESSIONS (FOR ACCURATE TELEMETRY & COINS) ---
+    fun enqueueCompletedSession(
+        durationMinutes: Int,
+        mode: String,
+        completedFull: Boolean,
+        punishmentIncluded: Int
+    ) {
+        if (durationMinutes <= 0) return
+        val raw = prefs.getString(KEY_PENDING_COMPLETED, "[]") ?: "[]"
+        val arr = try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        val obj = JSONObject()
+        obj.put("durationMinutes", durationMinutes)
+        obj.put("mode", mode)
+        obj.put("completedFull", completedFull)
+        obj.put("punishmentIncluded", punishmentIncluded)
+        obj.put("timestampMs", System.currentTimeMillis())
+        arr.put(obj)
+        prefs.edit().putString(KEY_PENDING_COMPLETED, arr.toString()).apply()
+    }
+
+    fun consumePendingCompletedSessions(): List<Map<String, Any>> {
+        // First trigger getFocusSession() so any naturally expired session gets enqueued
+        getFocusSession()
+        val raw = prefs.getString(KEY_PENDING_COMPLETED, "[]") ?: "[]"
+        val list = mutableListOf<Map<String, Any>>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                list.add(
+                    mapOf(
+                        "durationMinutes" to obj.optInt("durationMinutes", 0),
+                        "mode" to obj.optString("mode", "BLOCKLIST"),
+                        "completedFull" to obj.optBoolean("completedFull", true),
+                        "punishmentIncluded" to obj.optInt("punishmentIncluded", 0),
+                        "timestampMs" to obj.optLong("timestampMs", System.currentTimeMillis())
+                    )
+                )
+            }
+        } catch (_: Exception) {
+        }
+        if (list.isNotEmpty()) {
+            prefs.edit().putString(KEY_PENDING_COMPLETED, "[]").apply()
+        }
+        return list
+    }
+
     // --- FOCUS SESSION (MONOTONIC CLOCK) ---
     fun saveFocusSession(session: FocusSessionNative) {
         val obj = JSONObject()
         obj.put("active", session.active)
         obj.put("mode", session.mode)
         obj.put("strictCooldown", session.strictCooldown)
+        obj.put("startedAtElapsedMs", session.startedAtElapsedMs)
         obj.put("endElapsedRealtimeMs", session.endElapsedRealtimeMs)
         obj.put("remainingMsBackup", session.remainingMsBackup)
         obj.put("durationMinutes", session.durationMinutes)
+        obj.put("punishmentMinutesIncluded", session.punishmentMinutesIncluded)
         obj.put("cooldownUnlockRequestedAtElapsedMs", session.cooldownUnlockRequestedAtElapsedMs)
         val arr = JSONArray()
         session.allowlistPackages.forEach { arr.put(it) }
@@ -214,17 +297,43 @@ class KineticPrefs(context: Context) {
                 }
             }
             val active = obj.optBoolean("active", false)
+            val startedElapsed = obj.optLong("startedAtElapsedMs", 0L)
             val endElapsed = obj.optLong("endElapsedRealtimeMs", 0L)
+            val durationMin = obj.optInt("durationMinutes", 25)
+            val mode = obj.optString("mode", "BLOCKLIST")
+            val punishmentMin = obj.optInt("punishmentMinutesIncluded", 0)
             val now = SystemClock.elapsedRealtime()
 
+            // Natural completion reached!
             if (active && endElapsed <= now) {
+                enqueueCompletedSession(
+                    durationMinutes = durationMin,
+                    mode = mode,
+                    completedFull = true,
+                    punishmentIncluded = punishmentMin
+                )
                 val cleared = inactiveFocus()
                 saveFocusSession(cleared)
                 return cleared
             }
 
+            // Cooldown early-cancel matured! Log only actual elapsed full minutes, NOT full planned duration
             val cooldownReq = obj.optLong("cooldownUnlockRequestedAtElapsedMs", 0L)
             if (active && cooldownReq > 0L && (now - cooldownReq) >= STRICT_COOLDOWN_MS) {
+                val elapsedMin = if (startedElapsed > 0L) {
+                    ((now - startedElapsed).coerceAtLeast(0L) / 60000L).toInt()
+                        .coerceAtMost(durationMin)
+                } else {
+                    0
+                }
+                if (elapsedMin >= 1) {
+                    enqueueCompletedSession(
+                        durationMinutes = elapsedMin,
+                        mode = mode,
+                        completedFull = false,
+                        punishmentIncluded = 0
+                    )
+                }
                 val cleared = inactiveFocus()
                 saveFocusSession(cleared)
                 return cleared
@@ -232,11 +341,13 @@ class KineticPrefs(context: Context) {
 
             FocusSessionNative(
                 active = active,
-                mode = obj.optString("mode", "BLOCKLIST"),
+                mode = mode,
                 strictCooldown = obj.optBoolean("strictCooldown", false),
+                startedAtElapsedMs = startedElapsed,
                 endElapsedRealtimeMs = endElapsed,
                 remainingMsBackup = if (active) (endElapsed - now).coerceAtLeast(0L) else 0L,
-                durationMinutes = obj.optInt("durationMinutes", 25),
+                durationMinutes = durationMin,
+                punishmentMinutesIncluded = punishmentMin,
                 allowlistPackages = allowSet,
                 cooldownUnlockRequestedAtElapsedMs = cooldownReq
             )
@@ -264,6 +375,9 @@ class KineticPrefs(context: Context) {
                 return
             }
             val now = SystemClock.elapsedRealtime()
+            val durationMin = obj.optInt("durationMinutes", 25)
+            val totalDurationMs = durationMin.toLong() * 60L * 1000L
+            val elapsedAlready = (totalDurationMs - remainingBackup).coerceAtLeast(0L)
             val allowSet = mutableSetOf<String>()
             val arr = obj.optJSONArray("allowlistPackages")
             if (arr != null) {
@@ -276,9 +390,11 @@ class KineticPrefs(context: Context) {
                     active = true,
                     mode = obj.optString("mode", "BLOCKLIST"),
                     strictCooldown = obj.optBoolean("strictCooldown", false),
+                    startedAtElapsedMs = (now - elapsedAlready).coerceAtLeast(0L),
                     endElapsedRealtimeMs = now + remainingBackup,
                     remainingMsBackup = remainingBackup,
-                    durationMinutes = obj.optInt("durationMinutes", 25),
+                    durationMinutes = durationMin,
+                    punishmentMinutesIncluded = obj.optInt("punishmentMinutesIncluded", 0),
                     allowlistPackages = allowSet,
                     cooldownUnlockRequestedAtElapsedMs = 0L
                 )
@@ -295,9 +411,11 @@ class KineticPrefs(context: Context) {
         active = false,
         mode = "BLOCKLIST",
         strictCooldown = false,
+        startedAtElapsedMs = 0L,
         endElapsedRealtimeMs = 0L,
         remainingMsBackup = 0L,
         durationMinutes = 25,
+        punishmentMinutesIncluded = 0,
         allowlistPackages = emptySet(),
         cooldownUnlockRequestedAtElapsedMs = 0L
     )

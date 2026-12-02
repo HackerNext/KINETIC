@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/cat_models.dart';
 import '../models/kinetic_models.dart';
 import '../services/local_db.dart';
 import '../services/native_bridge.dart';
@@ -9,6 +11,7 @@ import '../services/native_bridge.dart';
 class KineticController extends ChangeNotifier {
   final NativeBridge _bridge = NativeBridge();
   final LocalDb _db = LocalDb();
+  final Random _rng = Random();
 
   bool initialized = false;
   bool loadingApps = false;
@@ -33,8 +36,48 @@ class KineticController extends ChangeNotifier {
   int selectedDurationMinutes = 25;
   String selectedFocusMode = 'BLOCKLIST';
   bool strictCooldownEnabled = false;
+  int dailyTargetMinutes = 120;
+
+  List<CatProfile> cats = [];
+  String? activeCatId;
+  int coins = 0;
+  List<String> ownedDurables = [];
+  int pendingPunishmentMinutes = 0;
+  List<String> penaltyBlockedPackagesToday = [];
+  String penaltyBlockedDate = '';
+  String lastDailyEvalDate = '';
+  String? lastCompletionBanner;
 
   Timer? _ticker;
+
+  String get todayKey {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  CatProfile? get activeCat {
+    if (cats.isEmpty) return null;
+    for (final c in cats) {
+      if (c.id == activeCatId) return c;
+    }
+    return cats.first;
+  }
+
+  bool get hasAnyCriticalCat =>
+      cats.any((c) => c.weaknessStage == CatWeaknessStage.criticalWeakest);
+
+  List<String> get ownedToys => ownedDurables
+      .where((id) => CatStoreCatalog.byId(id)?.category == StoreCategory.toys)
+      .toList();
+
+  List<String> get ownedBeds => ownedDurables
+      .where((id) => CatStoreCatalog.byId(id)?.category == StoreCategory.beds)
+      .toList();
+
+  bool isDurableOwned(String id) => ownedDurables.contains(id);
+
+  int get effectiveNextSessionDuration =>
+      selectedDurationMinutes + pendingPunishmentMinutes;
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -57,8 +100,24 @@ class KineticController extends ChangeNotifier {
     examAllowlist = _decodeStringList(prefs.getString('exam_allowlist'));
     strictCooldownEnabled = prefs.getBool('strict_cooldown') ?? false;
 
+    dailyTargetMinutes = prefs.getInt('daily_target_minutes') ?? 120;
+    coins = prefs.getInt('cat_coins') ?? 0;
+    ownedDurables = _decodeStringList(prefs.getString('cat_owned_durables'));
+    activeCatId = prefs.getString('active_cat_id');
+    pendingPunishmentMinutes = prefs.getInt('pending_punishment_minutes') ?? 0;
+    penaltyBlockedDate = prefs.getString('penalty_blocked_date') ?? '';
+    penaltyBlockedPackagesToday = penaltyBlockedDate == todayKey()
+        ? _decodeStringList(prefs.getString('penalty_blocked_packages'))
+        : [];
+    lastDailyEvalDate = prefs.getString('last_daily_eval_date') ?? '';
+
     final loadedRules = await _db.loadRules();
     rules = {for (final r in loadedRules) r.packageName: r};
+    cats = await _db.loadCats();
+    if (cats.isNotEmpty &&
+        (activeCatId == null || !cats.any((c) => c.id == activeCatId))) {
+      activeCatId = cats.first.id;
+    }
     todayFocusMinutes = await _db.getTodayFocusMinutes();
 
     await Future.wait([
@@ -66,11 +125,13 @@ class KineticController extends ChangeNotifier {
       _bridge.syncSurgicalConfig(surgicalConfig),
       _bridge.syncTamperConfig(tamperConfig),
       _bridge.syncEmergencyDock(emergencyDock),
+      _bridge.syncPenaltyBlocks(penaltyBlockedDate, penaltyBlockedPackagesToday),
     ]);
 
     initialized = true;
     notifyListeners();
 
+    await _evaluateDailyBiologyAndPenalties();
     await refreshSystemState();
     await loadInstalledApps();
 
@@ -103,6 +164,9 @@ class KineticController extends ChangeNotifier {
   }
 
   Future<void> refreshSystemState() async {
+    await _processCompletedNativeSessions();
+    await _evaluateDailyBiologyAndPenalties();
+
     final results = await Future.wait([
       _bridge.checkPermissions(),
       _bridge.getFocusStatus(),
@@ -134,9 +198,340 @@ class KineticController extends ChangeNotifier {
 
   Future<void> _onTick() async {
     if (focusStatus.active) {
-      focusStatus = await _bridge.getFocusStatus();
+      final updated = await _bridge.getFocusStatus();
+      final justEnded = focusStatus.active && !updated.active;
+      focusStatus = updated;
+      if (justEnded) {
+        await _processCompletedNativeSessions();
+        todayFocusMinutes = await _db.getTodayFocusMinutes();
+      }
       notifyListeners();
     }
+  }
+
+  Future<void> _processCompletedNativeSessions() async {
+    final completed = await _bridge.consumeCompletedSessions();
+    if (completed.isEmpty) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    int totalCoinsEarned = 0;
+
+    for (final ev in completed) {
+      final mins = (ev['durationMinutes'] as num?)?.toInt() ?? 0;
+      final mode = ev['mode'] as String? ?? 'BLOCKLIST';
+      final completedFull = ev['completedFull'] as bool? ?? false;
+      final punishmentIncluded =
+          (ev['punishmentIncluded'] as num?)?.toInt() ?? 0;
+
+      if (mins > 0) {
+        await _db.logFocusMinutes(mins, mode);
+      }
+
+      if (completedFull && mins > 0) {
+        final earned = calculateSessionCoins(mins);
+        totalCoinsEarned += earned;
+        coins += earned;
+
+        if (punishmentIncluded > 0 && pendingPunishmentMinutes > 0) {
+          pendingPunishmentMinutes = 0;
+          await prefs.setInt('pending_punishment_minutes', 0);
+        }
+
+        bool triggeredRescuePunishment = false;
+        for (int i = 0; i < cats.length; i++) {
+          final c = cats[i];
+          if (c.rescueWarningActive ||
+              c.weaknessStage == CatWeaknessStage.criticalWeakest) {
+            final updatedCat = c.copyWith(
+              rescueWarningActive: false,
+              rescueWarningDate: '',
+              missedCareDays: 0,
+              health: (c.health + 20).clamp(0, 100),
+              lastCareDate: todayKey,
+            );
+            cats[i] = updatedCat;
+            await _db.upsertCat(updatedCat);
+            triggeredRescuePunishment = true;
+          }
+        }
+
+        if (triggeredRescuePunishment && punishmentIncluded == 0) {
+          pendingPunishmentMinutes = 20 + _rng.nextInt(11); // 20..30 min
+          await prefs.setInt(
+              'pending_punishment_minutes', pendingPunishmentMinutes);
+          lastCompletionBanner =
+              'RESCUE COMPLETE! +$earned COINS EARNED. NEXT SESSION HAS +${pendingPunishmentMinutes}M ONE-TIME DISCIPLINE PENALTY.';
+        } else {
+          lastCompletionBanner =
+              'SESSION COMPLETE (${formatHoursMinutes(mins)}) · +$earned COINS EARNED!';
+        }
+      }
+    }
+
+    todayFocusMinutes = await _db.getTodayFocusMinutes();
+
+    if (todayFocusMinutes >= dailyTargetMinutes && cats.isNotEmpty) {
+      bool grewAny = false;
+      for (int i = 0; i < cats.length; i++) {
+        final c = cats[i];
+        if (c.lastTargetCountedDate != todayKey) {
+          final overdueVaccines = c.dueVaccines.length;
+          final wellFed = c.hunger >= 40 && c.hydration >= 40;
+          final healthDelta = wellFed ? (overdueVaccines == 0 ? 12 : 4) : -5;
+          final updated = c.copyWith(
+            ageDays: c.ageDays + 1,
+            health: (c.health + healthDelta).clamp(0, 100),
+            mood: (c.mood + 15).clamp(0, 100),
+            missedCareDays: 0,
+            lastCareDate: todayKey,
+            lastTargetCountedDate: todayKey,
+            rescueWarningActive: false,
+            rescueWarningDate: '',
+          );
+          cats[i] = updated;
+          await _db.upsertCat(updated);
+          grewAny = true;
+        }
+      }
+      if (grewAny) {
+        coins += 40;
+        lastCompletionBanner =
+            'DAILY TARGET HIT! +40 BONUS COINS & YOUR CAT GREW +1 DAY!';
+      }
+    }
+
+    await prefs.setInt('cat_coins', coins);
+    if (totalCoinsEarned > 0 || completed.isNotEmpty) {
+      notifyListeners();
+    }
+  }
+
+  Future<void> _evaluateDailyBiologyAndPenalties() async {
+    if (cats.isEmpty) return;
+    final today = todayKey;
+    if (lastDailyEvalDate == today) return;
+
+    final prefs = await SharedPreferences.getInstance();
+
+    if (lastDailyEvalDate.isNotEmpty) {
+      final prevDate = DateTime.tryParse(lastDailyEvalDate);
+      final currDate = DateTime.tryParse(today);
+      final daysPassed = (prevDate != null && currDate != null)
+          ? currDate.difference(prevDate).inDays.clamp(1, 30)
+          : 1;
+
+      bool activateFullDayPenalty = false;
+
+      for (int i = 0; i < cats.length; i++) {
+        final c = cats[i];
+
+        if (c.rescueWarningActive &&
+            c.rescueWarningDate.isNotEmpty &&
+            c.rescueWarningDate != today) {
+          activateFullDayPenalty = true;
+        }
+
+        final targetDoneYesterday = c.lastTargetCountedDate == lastDailyEvalDate;
+        final caredYesterday = c.lastCareDate == lastDailyEvalDate;
+
+        final missedIncrement =
+            (targetDoneYesterday || caredYesterday) ? (daysPassed - 1) : daysPassed;
+        final newMissed = (c.missedCareDays + missedIncrement).clamp(0, 14);
+        final overdueVaccines = c.dueVaccines.length;
+
+        final hungerDrop = (32 * daysPassed).clamp(0, 100);
+        final waterDrop = (38 * daysPassed).clamp(0, 100);
+        final healthDrop = (newMissed >= c.criticalMissedDayThreshold)
+            ? 45
+            : (newMissed > 0 ? 22 * newMissed : 0) + (overdueVaccines * 6);
+
+        var updated = c.copyWith(
+          hunger: (c.hunger - hungerDrop).clamp(0, 100),
+          hydration: (c.hydration - waterDrop).clamp(0, 100),
+          mood: (c.mood - (18 * daysPassed)).clamp(0, 100),
+          health: (c.health - healthDrop).clamp(10, 100),
+          missedCareDays: newMissed,
+        );
+
+        if (updated.weaknessStage == CatWeaknessStage.criticalWeakest) {
+          updated = updated.copyWith(
+            rescueWarningActive: true,
+            rescueWarningDate: today,
+          );
+        }
+
+        cats[i] = updated;
+        await _db.upsertCat(updated);
+      }
+
+      if (activateFullDayPenalty) {
+        final topApps = await _bridge.getPreviousDayTopApps();
+        if (topApps.isNotEmpty) {
+          penaltyBlockedDate = today;
+          penaltyBlockedPackagesToday = topApps;
+          await prefs.setString('penalty_blocked_date', today);
+          await prefs.setString('penalty_blocked_packages', jsonEncode(topApps));
+          await _bridge.syncPenaltyBlocks(today, topApps);
+        }
+      }
+    }
+
+    lastDailyEvalDate = today;
+    await prefs.setString('last_daily_eval_date', today);
+    notifyListeners();
+  }
+
+  void clearCompletionBanner() {
+    lastCompletionBanner = null;
+    notifyListeners();
+  }
+
+  Future<CatProfile> adoptCat({
+    required CatBreed breed,
+    required String name,
+  }) async {
+    final created = CatProfile.createRandomized(
+      breed: breed,
+      name: name,
+      todayKey: todayKey,
+    );
+    cats.add(created);
+    activeCatId = created.id;
+    await _db.upsertCat(created);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('active_cat_id', created.id);
+    if (lastDailyEvalDate.isEmpty) {
+      lastDailyEvalDate = todayKey;
+      await prefs.setString('last_daily_eval_date', todayKey);
+    }
+    notifyListeners();
+    return created;
+  }
+
+  Future<void> selectCat(String id) async {
+    activeCatId = id;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('active_cat_id', id);
+    notifyListeners();
+  }
+
+  Future<void> petActiveCat() async {
+    final cat = activeCat;
+    if (cat == null) return;
+    final idx = cats.indexWhere((c) => c.id == cat.id);
+    if (idx == -1) return;
+    final updated = cat.copyWith(
+      mood: (cat.mood + 6).clamp(0, 100),
+      lastCareDate: todayKey,
+    );
+    cats[idx] = updated;
+    await _db.upsertCat(updated);
+    notifyListeners();
+  }
+
+  Future<bool> buyAndFeedItem(CatStoreItem item) async {
+    final cat = activeCat;
+    if (cat == null || coins < item.price) return false;
+    final idx = cats.indexWhere((c) => c.id == cat.id);
+    if (idx == -1) return false;
+
+    coins -= item.price;
+    final updated = cat.copyWith(
+      hunger: (cat.hunger + item.hungerDelta).clamp(0, 100),
+      hydration: (cat.hydration + item.hydrationDelta).clamp(0, 100),
+      mood: (cat.mood + item.moodDelta).clamp(0, 100),
+      health: (cat.health + item.healthDelta).clamp(0, 100),
+      missedCareDays: (cat.hunger + item.hungerDelta >= 50 &&
+              cat.hydration + item.hydrationDelta >= 50)
+          ? 0
+          : cat.missedCareDays,
+      lastCareDate: todayKey,
+    );
+    cats[idx] = updated;
+    await _db.upsertCat(updated);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('cat_coins', coins);
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> buyDurableItem(CatStoreItem item) async {
+    if (isDurableOwned(item.id) || coins < item.price) return false;
+    coins -= item.price;
+    ownedDurables.add(item.id);
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('cat_coins', coins);
+    await prefs.setString('cat_owned_durables', jsonEncode(ownedDurables));
+
+    final cat = activeCat;
+    if (cat != null) {
+      final idx = cats.indexWhere((c) => c.id == cat.id);
+      if (idx != -1) {
+        var updated = cat.copyWith(
+          mood: (cat.mood + item.moodDelta).clamp(0, 100),
+          health: (cat.health + item.healthDelta).clamp(0, 100),
+          lastCareDate: todayKey,
+        );
+        if (item.category == StoreCategory.clothes) {
+          updated = updated.copyWith(equippedClothingId: item.id);
+        }
+        cats[idx] = updated;
+        await _db.upsertCat(updated);
+      }
+    }
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> toggleClothingOnActiveCat(String clothingId) async {
+    final cat = activeCat;
+    if (cat == null) return;
+    final idx = cats.indexWhere((c) => c.id == cat.id);
+    if (idx == -1) return;
+
+    final updated = cat.equippedClothingId == clothingId
+        ? cat.copyWith(clearClothing: true)
+        : cat.copyWith(equippedClothingId: clothingId);
+    cats[idx] = updated;
+    await _db.upsertCat(updated);
+    notifyListeners();
+  }
+
+  Future<bool> performVetProcedure(VetProcedure proc) async {
+    final cat = activeCat;
+    if (cat == null || coins < proc.cost) return false;
+    if (!proc.isRepeatable && cat.completedVaccines.contains(proc.id)) {
+      return false;
+    }
+    final idx = cats.indexWhere((c) => c.id == cat.id);
+    if (idx == -1) return false;
+
+    coins -= proc.cost;
+    final vaccines = List<String>.from(cat.completedVaccines);
+    if (!proc.isRepeatable && !vaccines.contains(proc.id)) {
+      vaccines.add(proc.id);
+    }
+    final updated = cat.copyWith(
+      health: (cat.health + proc.healthRestore).clamp(0, 100),
+      hydration: (cat.hydration + proc.hydrationRestore).clamp(0, 100),
+      missedCareDays: 0,
+      completedVaccines: vaccines,
+      lastCareDate: todayKey,
+    );
+    cats[idx] = updated;
+    await _db.upsertCat(updated);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('cat_coins', coins);
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> setDailyTargetMinutes(int minutes) async {
+    dailyTargetMinutes = minutes.clamp(15, 720);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('daily_target_minutes', dailyTargetMinutes);
+    notifyListeners();
   }
 
   AppRule ruleFor(String packageName) {
@@ -173,7 +568,6 @@ class KineticController extends ChangeNotifier {
   }
 
   Future<void> updateTamperConfig(TamperConfig updated) async {
-    // Prevent disabling tamper protection while a Focus Session is active
     if (focusStatus.active) return;
     tamperConfig = updated;
     final prefs = await SharedPreferences.getInstance();
@@ -227,19 +621,22 @@ class KineticController extends ChangeNotifier {
   }
 
   Future<void> startFocusSession() async {
+    final punishmentApplied = pendingPunishmentMinutes;
+    final totalMinutes = selectedDurationMinutes + punishmentApplied;
     focusStatus = await _bridge.startFocusSession(
-      durationMinutes: selectedDurationMinutes,
+      durationMinutes: totalMinutes,
       mode: selectedFocusMode,
       strictCooldown: strictCooldownEnabled,
       allowlistPackages: examAllowlist,
+      punishmentMinutes: punishmentApplied,
     );
-    await _db.logFocusMinutes(selectedDurationMinutes, selectedFocusMode);
-    todayFocusMinutes = await _db.getTodayFocusMinutes();
     notifyListeners();
   }
 
   Future<void> requestCancelFocusSession() async {
     focusStatus = await _bridge.requestCancelFocusSession();
+    await _processCompletedNativeSessions();
+    todayFocusMinutes = await _db.getTodayFocusMinutes();
     notifyListeners();
   }
 

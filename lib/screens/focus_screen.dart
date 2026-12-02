@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import '../models/cat_models.dart';
 import '../state/kinetic_controller.dart';
 import '../theme/brutal_theme.dart';
 import '../widgets/brutal_widgets.dart';
+import 'cat_adoption_dialog.dart';
+import 'cat_sanctuary_screen.dart';
 
 class FocusScreen extends StatelessWidget {
   final KineticController controller;
@@ -18,28 +21,146 @@ class FocusScreen extends StatelessWidget {
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
+  Future<void> _engageFocus(BuildContext context) async {
+    if (controller.cats.isEmpty) {
+      final adopted = await showCatAdoptionDialog(
+        context,
+        controller,
+        isFirstFocusSession: true,
+      );
+      if (adopted == null) return;
+    }
+    await controller.startFocusSession();
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         final focus = controller.focusStatus;
+        final plannedWithPenalty = controller.effectiveNextSessionDuration;
         final displaySeconds = focus.active
             ? focus.remainingSeconds
-            : controller.selectedDurationMinutes * 60;
+            : plannedWithPenalty * 60;
+        final targetPct = (controller.todayFocusMinutes /
+                controller.dailyTargetMinutes.clamp(1, 1000))
+            .clamp(0.0, 1.0);
 
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('DEEP FOCUS ENGINE', style: BrutalTypography.display(24)),
-              const SizedBox(height: 4),
-              Text(
-                'Monotonic kernel timer · Immune to clock tampering & reboots.',
-                style: BrutalTypography.body(13, color: BrutalColors.mutedGray),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'DEEP FOCUS ENGINE',
+                      style: BrutalTypography.display(22),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              CatSanctuaryScreen(controller: controller),
+                        ),
+                      );
+                    },
+                    child: BrutalBadge(
+                      label: 'CAT · ${controller.coins}C',
+                      backgroundColor: BrutalColors.accentMint,
+                      textColor: BrutalColors.pureBlack,
+                      borderColor: BrutalColors.pureBlack,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 6),
+              Text(
+                'Monotonic kernel timer · Only real completed focus time counts.',
+                style: BrutalTypography.body(12, color: BrutalColors.mutedGray),
+              ),
+
+              if (controller.lastCompletionBanner != null) ...[
+                const SizedBox(height: 12),
+                BrutalCard(
+                  backgroundColor: BrutalColors.accentMint,
+                  borderColor: BrutalColors.pureBlack,
+                  padding: const EdgeInsets.all(12),
+                  onTap: controller.clearCompletionBanner,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          controller.lastCompletionBanner!,
+                          style: BrutalTypography.mono(
+                            10,
+                            color: BrutalColors.pureBlack,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.close,
+                        size: 16,
+                        color: BrutalColors.pureBlack,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 14),
+
+              BrutalCard(
+                padding: const EdgeInsets.all(14),
+                onTap: () => _openDailyTargetSheet(context),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'DAILY TARGET · ${formatHoursMinutes(controller.todayFocusMinutes)} / ${formatHoursMinutes(controller.dailyTargetMinutes)}',
+                          style: BrutalTypography.mono(
+                            11,
+                            color: BrutalColors.accentYellow,
+                          ),
+                        ),
+                        Text(
+                          'EDIT →',
+                          style: BrutalTypography.mono(
+                            10,
+                            color: BrutalColors.mutedGray,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      height: 12,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: BrutalColors.bgPitch,
+                        border: Border.all(
+                          color: BrutalColors.starkWhite,
+                          width: 2,
+                        ),
+                      ),
+                      child: FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: targetPct,
+                        child: Container(color: BrutalColors.accentMint),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
 
               BrutalCard(
                 backgroundColor: focus.active
@@ -51,26 +172,28 @@ class FocusScreen extends StatelessWidget {
                 borderWidth: 3,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 20,
-                  vertical: 28,
+                  vertical: 26,
                 ),
                 child: Column(
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        BrutalBadge(
-                          label: focus.active
-                              ? '● LOCKED · ${focus.mode}'
-                              : '● STANDBY · ${controller.selectedFocusMode}',
-                          backgroundColor: focus.active
-                              ? BrutalColors.pureBlack
-                              : BrutalColors.bgPitch,
-                          textColor: focus.active
-                              ? BrutalColors.accentYellow
-                              : BrutalColors.accentMint,
-                          borderColor: focus.active
-                              ? BrutalColors.pureBlack
-                              : BrutalColors.accentMint,
+                        Flexible(
+                          child: BrutalBadge(
+                            label: focus.active
+                                ? '● LOCKED · ${focus.mode}'
+                                : '● STANDBY · +${calculateSessionCoins(plannedWithPenalty)} COINS ON FINISH',
+                            backgroundColor: focus.active
+                                ? BrutalColors.pureBlack
+                                : BrutalColors.bgPitch,
+                            textColor: focus.active
+                                ? BrutalColors.accentYellow
+                                : BrutalColors.accentMint,
+                            borderColor: focus.active
+                                ? BrutalColors.pureBlack
+                                : BrutalColors.accentMint,
+                          ),
                         ),
                       ],
                     ),
@@ -78,7 +201,7 @@ class FocusScreen extends StatelessWidget {
                     Text(
                       _formatClock(displaySeconds),
                       style: BrutalTypography.mono(
-                        54,
+                        52,
                         color: focus.active
                             ? BrutalColors.pureBlack
                             : BrutalColors.starkWhite,
@@ -86,6 +209,31 @@ class FocusScreen extends StatelessWidget {
                         letterSpacing: 2,
                       ),
                     ),
+                    if (!focus.active &&
+                        controller.pendingPunishmentMinutes > 0) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: BrutalColors.dangerRed,
+                          border: Border.all(
+                            color: BrutalColors.pureBlack,
+                            width: 2,
+                          ),
+                        ),
+                        child: Text(
+                          'ONE-TIME RESCUE PENALTY: +${controller.pendingPunishmentMinutes}M ADDED TO THIS SESSION',
+                          textAlign: TextAlign.center,
+                          style: BrutalTypography.mono(
+                            10,
+                            color: BrutalColors.starkWhite,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (focus.active && focus.cooldownActive) ...[
                       const SizedBox(height: 12),
                       Container(
@@ -211,13 +359,13 @@ class FocusScreen extends StatelessWidget {
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: [15, 25, 45, 50, 90, 120].map((m) {
+                  children: [15, 25, 45, 50, 60, 90, 120].map((m) {
                     final selected = controller.selectedDurationMinutes == m;
                     return GestureDetector(
                       onTap: () => controller.setSelectedDuration(m),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
+                          horizontal: 14,
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
@@ -233,9 +381,9 @@ class FocusScreen extends StatelessWidget {
                           ),
                         ),
                         child: Text(
-                          '${m}M',
+                          formatHoursMinutes(m),
                           style: BrutalTypography.mono(
-                            13,
+                            12,
                             color: selected
                                 ? BrutalColors.pureBlack
                                 : BrutalColors.starkWhite,
@@ -340,11 +488,13 @@ class FocusScreen extends StatelessWidget {
                 BrutalButton(
                   fullWidth: true,
                   backgroundColor: BrutalColors.accentYellow,
-                  onPressed: controller.startFocusSession,
+                  onPressed: () => _engageFocus(context),
                   child: Text(
-                    'ENGAGE ${controller.selectedDurationMinutes}M LOCKDOWN',
+                    controller.pendingPunishmentMinutes > 0
+                        ? 'ENGAGE ${formatHoursMinutes(plannedWithPenalty)} (INCL. PENALTY)'
+                        : 'ENGAGE ${formatHoursMinutes(plannedWithPenalty)} LOCKDOWN',
                     style: BrutalTypography.mono(
-                      14,
+                      13,
                       color: BrutalColors.pureBlack,
                     ),
                   ),
@@ -361,9 +511,9 @@ class FocusScreen extends StatelessWidget {
                         ? (focus.cooldownActive
                             ? 'COOLDOWN IN PROGRESS (${_formatClock(focus.cooldownRemainingSeconds)})'
                             : 'REQUEST 15M COOLDOWN UNLOCK')
-                        : 'END FOCUS SESSION',
+                        : 'END SESSION EARLY (NO COINS)',
                     style: BrutalTypography.mono(
-                      13,
+                      12,
                       color: BrutalColors.starkWhite,
                     ),
                   ),
@@ -371,6 +521,97 @@ class FocusScreen extends StatelessWidget {
               ],
             ],
           ),
+        );
+      },
+    );
+  }
+
+  void _openDailyTargetSheet(BuildContext context) {
+    int tempTarget = controller.dailyTargetMinutes;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: BrutalColors.bgPitch,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              top: false,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                decoration: const BoxDecoration(
+                  color: BrutalColors.bgPitch,
+                  border: Border(
+                    top: BorderSide(color: BrutalColors.accentYellow, width: 3),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('SET DAILY FOCUS TARGET',
+                        style: BrutalTypography.display(18)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Completing your daily target grows your cat by +1 day in real life.',
+                      style: BrutalTypography.body(
+                          12, color: BrutalColors.mutedGray),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        BrutalButton(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 10),
+                          backgroundColor: BrutalColors.surfaceCharcoal,
+                          borderColor: BrutalColors.starkWhite,
+                          onPressed: () => setSheetState(
+                            () => tempTarget = (tempTarget - 15).clamp(15, 720),
+                          ),
+                          child: Text('-15M', style: BrutalTypography.mono(13)),
+                        ),
+                        const SizedBox(width: 18),
+                        Text(
+                          formatHoursMinutes(tempTarget),
+                          style: BrutalTypography.mono(
+                            26,
+                            color: BrutalColors.accentYellow,
+                          ),
+                        ),
+                        const SizedBox(width: 18),
+                        BrutalButton(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 10),
+                          backgroundColor: BrutalColors.surfaceCharcoal,
+                          borderColor: BrutalColors.starkWhite,
+                          onPressed: () => setSheetState(
+                            () => tempTarget = (tempTarget + 15).clamp(15, 720),
+                          ),
+                          child: Text('+15M', style: BrutalTypography.mono(13)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    BrutalButton(
+                      fullWidth: true,
+                      backgroundColor: BrutalColors.accentMint,
+                      onPressed: () async {
+                        await controller.setDailyTargetMinutes(tempTarget);
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      },
+                      child: Text(
+                        'SAVE DAILY TARGET',
+                        style: BrutalTypography.mono(
+                          13,
+                          color: BrutalColors.pureBlack,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );

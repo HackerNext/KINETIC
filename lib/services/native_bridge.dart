@@ -45,11 +45,32 @@ class NativeBridge {
     } catch (_) {}
   }
 
+  Future<void> syncPenaltyBlocks(String dateKey, List<String> packages) async {
+    try {
+      await _channel.invokeMethod('syncPenaltyBlocks', {
+        'dateKey': dateKey,
+        'packages': packages,
+      });
+    } catch (_) {}
+  }
+
+  Future<List<String>> getPreviousDayTopApps() async {
+    try {
+      final list =
+          await _channel.invokeMethod<List<dynamic>>('getPreviousDayTopApps');
+      if (list == null) return [];
+      return list.map((e) => e.toString()).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
   Future<FocusSessionStatus> startFocusSession({
     required int durationMinutes,
     required String mode,
     required bool strictCooldown,
     required List<String> allowlistPackages,
+    int punishmentMinutes = 0,
   }) async {
     try {
       final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
@@ -59,6 +80,7 @@ class NativeBridge {
           'mode': mode,
           'strictCooldown': strictCooldown,
           'allowlistPackages': allowlistPackages,
+          'punishmentMinutes': punishmentMinutes,
         },
       );
       if (res != null) return FocusSessionStatus.fromMap(res);
@@ -73,6 +95,20 @@ class NativeBridge {
       if (res != null) return FocusSessionStatus.fromMap(res);
     } catch (_) {}
     return const FocusSessionStatus();
+  }
+
+  Future<List<Map<String, dynamic>>> consumeCompletedSessions() async {
+    try {
+      final list = await _channel
+          .invokeMethod<List<dynamic>>('consumeCompletedSessions');
+      if (list == null) return [];
+      return list
+          .whereType<Map<dynamic, dynamic>>()
+          .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+          .toList();
+    } catch (_) {
+      return [];
+    }
   }
 
   Future<FocusSessionStatus> getFocusStatus() async {

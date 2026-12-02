@@ -172,7 +172,9 @@ class FocusSessionStatus {
   final String mode;
   final bool strictCooldown;
   final int remainingSeconds;
+  final int elapsedSeconds;
   final int durationMinutes;
+  final int punishmentMinutesIncluded;
   final List<String> allowlistPackages;
   final bool cooldownActive;
   final int cooldownRemainingSeconds;
@@ -182,7 +184,9 @@ class FocusSessionStatus {
     this.mode = 'BLOCKLIST',
     this.strictCooldown = false,
     this.remainingSeconds = 0,
+    this.elapsedSeconds = 0,
     this.durationMinutes = 25,
+    this.punishmentMinutesIncluded = 0,
     this.allowlistPackages = const [],
     this.cooldownActive = false,
     this.cooldownRemainingSeconds = 0,
@@ -194,7 +198,10 @@ class FocusSessionStatus {
       mode: map['mode'] as String? ?? 'BLOCKLIST',
       strictCooldown: map['strictCooldown'] as bool? ?? false,
       remainingSeconds: (map['remainingSeconds'] as num?)?.toInt() ?? 0,
+      elapsedSeconds: (map['elapsedSeconds'] as num?)?.toInt() ?? 0,
       durationMinutes: (map['durationMinutes'] as num?)?.toInt() ?? 25,
+      punishmentMinutesIncluded:
+          (map['punishmentMinutesIncluded'] as num?)?.toInt() ?? 0,
       allowlistPackages: (map['allowlistPackages'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??

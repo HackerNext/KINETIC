@@ -25,6 +25,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.text.TextUtils
+import java.util.Calendar
 import java.util.Locale
 
 class KineticAccessibilityService : AccessibilityService() {
@@ -165,6 +167,26 @@ class KineticAccessibilityService : AccessibilityService() {
         val emergencyDock = prefs.getEmergencyDock()
         if (emergencyDock.contains(pkg)) {
             removeActiveOverlay()
+            return
+        }
+
+        // Full-day Cat Neglect Penalty Check (blocks yesterday's top apps until midnight)
+        val penaltyPackages = prefs.getActivePenaltyPackagesForToday()
+        if (penaltyPackages.contains(pkg)) {
+            val midnightCal = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            val msUntilMidnight = (midnightCal.timeInMillis - System.currentTimeMillis()).coerceAtLeast(60_000L)
+            showHardLockOverlay(
+                blockedPkg = pkg,
+                reason = "CAT CARE PENALTY · FULL DAY SEAL",
+                remainingMs = msUntilMidnight,
+                showCooldownTrigger = false
+            )
             return
         }
 
@@ -381,7 +403,7 @@ class KineticAccessibilityService : AccessibilityService() {
             lowerPkg.contains("appmanager") ||
             lowerCls.contains("uninstaller") ||
             lowerCls.contains("installedappdetails") ||
-            lowerCls.contains("deviceadminadd")
+            lowerCls.contains("deviceadminadd") || lowerCls.contains("deviceadmin")
 
         val mentionsKinetic = screenText.contains("kinetic")
 
@@ -1015,9 +1037,12 @@ class KineticAccessibilityService : AccessibilityService() {
                 }
                 for (dockPkg in dockPackages.take(5)) {
                     val chip = TextView(this).apply {
-                        text = getAppLabel(dockPkg).take(8).uppercase(Locale.US)
+                        text = getAppLabel(dockPkg).uppercase(Locale.US)
                         setTextColor(pureBlack)
-                        textSize = 10f
+                        textSize = 9f
+                        maxLines = 1
+                        isSingleLine = true
+                        ellipsize = TextUtils.TruncateAt.END
                         gravity = Gravity.CENTER
                         typeface = Typeface.MONOSPACE
                         setTypeface(typeface, Typeface.BOLD)

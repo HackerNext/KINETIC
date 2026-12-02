@@ -25,6 +25,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.util.Calendar
+import java.util.Locale
 
 class KineticMethodChannel(
     private val context: Context,
@@ -100,10 +101,25 @@ class KineticMethodChannel(
                 result.success(true)
             }
 
+            "syncPenaltyBlocks" -> {
+                val dateKey = call.argument<String>("dateKey") ?: ""
+                val packages = call.argument<List<String>>("packages") ?: emptyList()
+                prefs.savePenaltyBlocks(dateKey, packages)
+                result.success(true)
+            }
+
+            "getPreviousDayTopApps" -> {
+                Thread {
+                    val top = queryPreviousDayTopApps()
+                    activity.runOnUiThread { result.success(top) }
+                }.start()
+            }
+
             "startFocusSession" -> {
                 val durationMinutes = (call.argument<Number>("durationMinutes") ?: 25).toInt()
                 val mode = call.argument<String>("mode") ?: "BLOCKLIST"
                 val strictCooldown = call.argument<Boolean>("strictCooldown") ?: false
+                val punishmentMinutes = (call.argument<Number>("punishmentMinutes") ?: 0).toInt()
                 val allowlist = call.argument<List<String>>("allowlistPackages") ?: emptyList()
 
                 val durationMs = durationMinutes.toLong() * 60L * 1000L
@@ -112,9 +128,11 @@ class KineticMethodChannel(
                     active = true,
                     mode = mode,
                     strictCooldown = strictCooldown,
+                    startedAtElapsedMs = now,
                     endElapsedRealtimeMs = now + durationMs,
                     remainingMsBackup = durationMs,
                     durationMinutes = durationMinutes,
+                    punishmentMinutesIncluded = punishmentMinutes,
                     allowlistPackages = allowlist.toSet(),
                     cooldownUnlockRequestedAtElapsedMs = 0L
                 )
@@ -128,12 +146,27 @@ class KineticMethodChannel(
                     result.success(buildFocusStatusMap(current))
                     return
                 }
+                val now = SystemClock.elapsedRealtime()
                 if (!current.strictCooldown) {
+                    // Only log actual elapsed full minutes (>= 1 min); ending immediately logs 0!
+                    val elapsedMinutes = if (current.startedAtElapsedMs > 0L) {
+                        ((now - current.startedAtElapsedMs).coerceAtLeast(0L) / 60000L).toInt()
+                            .coerceAtMost(current.durationMinutes)
+                    } else {
+                        0
+                    }
+                    if (elapsedMinutes >= 1) {
+                        prefs.enqueueCompletedSession(
+                            durationMinutes = elapsedMinutes,
+                            mode = current.mode,
+                            completedFull = false,
+                            punishmentIncluded = 0
+                        )
+                    }
                     val cleared = prefs.inactiveFocus()
                     prefs.saveFocusSession(cleared)
                     result.success(buildFocusStatusMap(cleared))
                 } else {
-                    val now = SystemClock.elapsedRealtime()
                     val updated = if (current.cooldownUnlockRequestedAtElapsedMs == 0L) {
                         current.copy(cooldownUnlockRequestedAtElapsedMs = now)
                     } else {
@@ -142,6 +175,11 @@ class KineticMethodChannel(
                     prefs.saveFocusSession(updated)
                     result.success(buildFocusStatusMap(updated))
                 }
+            }
+
+            "consumeCompletedSessions" -> {
+                val list = prefs.consumePendingCompletedSessions()
+                result.success(list)
             }
 
             "getFocusStatus" -> {
@@ -213,6 +251,11 @@ class KineticMethodChannel(
         } else {
             0
         }
+        val elapsedSeconds = if (session.active && session.startedAtElapsedMs > 0L) {
+            ((now - session.startedAtElapsedMs).coerceAtLeast(0L) / 1000L).toInt()
+        } else {
+            0
+        }
         val cooldownRemainingSeconds = if (session.active && session.cooldownUnlockRequestedAtElapsedMs > 0L) {
             val elapsed = now - session.cooldownUnlockRequestedAtElapsedMs
             ((KineticPrefs.STRICT_COOLDOWN_MS - elapsed).coerceAtLeast(0L) / 1000L).toInt()
@@ -224,7 +267,9 @@ class KineticMethodChannel(
             "mode" to session.mode,
             "strictCooldown" to session.strictCooldown,
             "remainingSeconds" to remainingSeconds,
+            "elapsedSeconds" to elapsedSeconds,
             "durationMinutes" to session.durationMinutes,
+            "punishmentMinutesIncluded" to session.punishmentMinutesIncluded,
             "allowlistPackages" to session.allowlistPackages.toList(),
             "cooldownActive" to (session.cooldownUnlockRequestedAtElapsedMs > 0L),
             "cooldownRemainingSeconds" to cooldownRemainingSeconds
@@ -264,7 +309,7 @@ class KineticMethodChannel(
                 )
             )
         }
-        resultList.sortBy { (it["appName"] as String).lowercase() }
+        resultList.sortBy { (it["appName"] as String).lowercase(Locale.US) }
         return resultList
     }
 
@@ -324,6 +369,52 @@ class KineticMethodChannel(
                     "seconds" to (ms / 1000L).toInt()
                 )
             }
+    }
+
+    private fun queryPreviousDayTopApps(): List<String> {
+        if (!hasUsageStatsPermission()) return emptyList()
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val endCal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val endTime = endCal.timeInMillis
+        val startTime = endTime - 24L * 60L * 60L * 1000L
+
+        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startTime, endTime)
+            ?: return emptyList()
+
+        val dock = prefs.getEmergencyDock().toSet()
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val launchers = context.packageManager.queryIntentActivities(homeIntent, 0)
+            .mapNotNull { it.activityInfo?.packageName }.toSet()
+
+        val aggregated = mutableMapOf<String, Long>()
+        for (item in stats) {
+            val pkg = item.packageName ?: continue
+            if (item.totalTimeInForeground <= 60_000L) continue
+            if (pkg == context.packageName) continue
+            if (dock.contains(pkg) || launchers.contains(pkg)) continue
+            val low = pkg.lowercase(Locale.US)
+            if (low == "com.android.systemui" ||
+                low.contains("settings") ||
+                low.contains("dialer") ||
+                low.contains("phone") ||
+                low.contains("telecom") ||
+                low.contains("inputmethod") ||
+                low.contains("keyboard")
+            ) {
+                continue
+            }
+            aggregated[pkg] = (aggregated[pkg] ?: 0L) + item.totalTimeInForeground
+        }
+
+        return aggregated.entries
+            .sortedByDescending { it.value }
+            .take(5)
+            .map { it.key }
     }
 
     private fun hasUsageStatsPermission(): Boolean {

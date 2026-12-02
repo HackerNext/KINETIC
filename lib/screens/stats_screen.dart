@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/cat_models.dart';
 import '../state/kinetic_controller.dart';
 import '../theme/brutal_theme.dart';
 import '../widgets/brutal_widgets.dart';
@@ -24,22 +25,9 @@ class StatsScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(child: Text('LOCAL TELEMETRY', style: BrutalTypography.display(22))),
-                  const SizedBox(width: 8),
-                  const BrutalBadge(
-                    label: 'SQLITE · ON-DEVICE',
-                    backgroundColor: BrutalColors.surfaceCharcoal,
-                    textColor: BrutalColors.accentMint,
-                    borderColor: BrutalColors.accentMint,
-                  ),
-                ],
-              ),
+              Text('LOCAL TELEMETRY', style: BrutalTypography.display(24)),
               const SizedBox(height: 18),
 
-              // IMPULSES DEFLECTED MINT COUNTER CARD
               BrutalCard(
                 backgroundColor: BrutalColors.accentMint,
                 borderColor: BrutalColors.pureBlack,
@@ -95,7 +83,6 @@ class StatsScreen extends StatelessWidget {
 
               const SizedBox(height: 18),
 
-              // OBJECTIVE FOCUS VS. SCROLL BAR
               BrutalCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,14 +138,14 @@ class StatsScreen extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          '■ FOCUS: ${focusMins}M',
+                          '■ FOCUS: ${formatHoursMinutes(focusMins)}',
                           style: BrutalTypography.mono(
                             12,
                             color: BrutalColors.accentYellow,
                           ),
                         ),
                         Text(
-                          '■ SCREEN: ${scrollMins}M',
+                          '■ SCREEN: ${formatHoursMinutes(scrollMins)}',
                           style: BrutalTypography.mono(
                             12,
                             color: BrutalColors.dangerRed,
@@ -212,7 +199,7 @@ class StatsScreen extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                '${item.minutes}M',
+                                formatHoursMinutes(item.minutes),
                                 style: BrutalTypography.mono(
                                   12,
                                   color: BrutalColors.accentYellow,

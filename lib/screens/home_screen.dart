@@ -1,9 +1,14 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../models/cat_models.dart';
 import '../models/kinetic_models.dart';
 import '../state/kinetic_controller.dart';
 import '../theme/brutal_theme.dart';
 import '../widgets/brutal_widgets.dart';
+import '../widgets/cat_3d_viewport.dart';
+import '../widgets/local_info_dialogs.dart';
+import 'cat_adoption_dialog.dart';
+import 'cat_sanctuary_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   final KineticController controller;
@@ -15,21 +20,38 @@ class HomeScreen extends StatelessWidget {
     required this.onNavigate,
   });
 
+  Future<void> _handleLaunchFocus(BuildContext context) async {
+    if (controller.focusStatus.active) {
+      onNavigate(2);
+      return;
+    }
+    if (controller.cats.isEmpty) {
+      final adopted = await showCatAdoptionDialog(
+        context,
+        controller,
+        isFirstFocusSession: true,
+      );
+      if (adopted == null) return;
+    }
+    await controller.startFocusSession();
+    onNavigate(2);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final perms = controller.permissions;
         final focus = controller.focusStatus;
         final activeRules = controller.activeLimitedOrSealedRules;
+        final cat = controller.activeCat;
 
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. TOP APP BAR
+              // TOP APP BAR — ● LOCAL pinned cleanly to the far right corner
               Row(
                 children: [
                   const _PrimaryGridLogo(),
@@ -40,16 +62,14 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const Spacer(),
                   GestureDetector(
-                    onTap: () => onNavigate(4),
+                    onTap: () => showLocalInfoDialog(context, controller),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
+                        horizontal: 12,
+                        vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: perms.serviceRunning
-                            ? BrutalColors.accentMint
-                            : BrutalColors.dangerRed,
+                        color: BrutalColors.accentMint,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: BrutalColors.pureBlack,
@@ -64,7 +84,7 @@ class HomeScreen extends StatelessWidget {
                         ],
                       ),
                       child: Text(
-                        perms.serviceRunning ? '● LOCAL' : '● SETUP',
+                        '● LOCAL',
                         style: BrutalTypography.mono(
                           11,
                           color: BrutalColors.pureBlack,
@@ -72,35 +92,12 @@ class HomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  BrutalButton(
-                    padding: const EdgeInsets.all(8),
-                    backgroundColor: BrutalColors.accentYellow,
-                    onPressed: () => onNavigate(2),
-                    child: const Icon(
-                      Icons.bolt_rounded,
-                      color: BrutalColors.pureBlack,
-                      size: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  BrutalButton(
-                    padding: const EdgeInsets.all(8),
-                    backgroundColor: BrutalColors.surfaceCharcoal,
-                    borderColor: BrutalColors.starkWhite,
-                    onPressed: () => onNavigate(4),
-                    child: const Icon(
-                      Icons.shield_outlined,
-                      color: BrutalColors.starkWhite,
-                      size: 18,
-                    ),
-                  ),
                 ],
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
 
-              // 2. SUPER-HEADLINE BLOCK
+              // SUPER-HEADLINE BLOCK
               Text(
                 'OWN YOUR',
                 style: BrutalTypography.display(40),
@@ -128,31 +125,64 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    '● KINETIC · RUNS ON YOUR DEVICE',
+
+              if (controller.penaltyBlockedPackagesToday.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                BrutalCard(
+                  backgroundColor: BrutalColors.dangerRed,
+                  borderColor: BrutalColors.pureBlack,
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    '⚠ CAT CARE PENALTY ACTIVE TODAY: Yesterday\'s ${controller.penaltyBlockedPackagesToday.length} most-used apps are SEALED until midnight because a critical rescue session was missed.',
                     style: BrutalTypography.mono(
-                      11,
-                      color: BrutalColors.accentMint,
+                      10,
+                      color: BrutalColors.starkWhite,
                     ),
                   ),
-                  const BrutalBadge(
-                    label: '100% OFFLINE · ZERO CLOUD',
-                    backgroundColor: BrutalColors.surfaceCharcoal,
-                    textColor: BrutalColors.starkWhite,
-                    borderColor: BrutalColors.starkWhite,
+                ),
+              ],
+
+              if (controller.hasAnyCriticalCat) ...[
+                const SizedBox(height: 16),
+                BrutalCard(
+                  backgroundColor: BrutalColors.dangerRed,
+                  borderColor: BrutalColors.pureBlack,
+                  padding: const EdgeInsets.all(14),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            CatSanctuaryScreen(controller: controller),
+                      ),
+                    );
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '⚠ CRITICAL CAT WARNING · WEAKEST STAGE',
+                        style: BrutalTypography.mono(
+                          11,
+                          color: BrutalColors.starkWhite,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Complete a Focus Session today to feed your cat or yesterday\'s most-used apps will be blocked all day tomorrow.',
+                        style: BrutalTypography.body(
+                          12,
+                          color: BrutalColors.starkWhite,
+                          weight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
 
-              const SizedBox(height: 22),
+              const SizedBox(height: 20),
 
-              // 3. HERO LOCKDOWN CARD
+              // HERO LOCKDOWN CARD
               Container(
                 decoration: BoxDecoration(
                   color: BrutalColors.accentYellow,
@@ -330,20 +360,15 @@ class HomeScreen extends StatelessWidget {
                             backgroundColor: BrutalColors.pureBlack,
                             borderColor: BrutalColors.pureBlack,
                             shadowColor: BrutalColors.starkWhite,
-                            onPressed: () async {
-                              if (focus.active) {
-                                onNavigate(2);
-                              } else {
-                                await controller.startFocusSession();
-                                onNavigate(2);
-                              }
-                            },
+                            onPressed: () => _handleLaunchFocus(context),
                             child: Text(
                               focus.active
                                   ? 'OPEN ACTIVE TIMER →'
-                                  : 'LOCK NOW (${controller.selectedDurationMinutes}M ${controller.selectedFocusMode})',
+                                  : (controller.pendingPunishmentMinutes > 0
+                                      ? 'LOCK NOW (${controller.effectiveNextSessionDuration}M INCL. +${controller.pendingPunishmentMinutes}M PENALTY)'
+                                      : 'LOCK NOW (${controller.selectedDurationMinutes}M ${controller.selectedFocusMode})'),
                               style: BrutalTypography.mono(
-                                13,
+                                12,
                                 color: BrutalColors.accentYellow,
                               ),
                             ),
@@ -355,9 +380,115 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
 
+              const SizedBox(height: 22),
+
+              // INTERACTIVE 3D CAT SANCTUARY CARD
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '3D CAT COMPANION',
+                    style: BrutalTypography.mono(12),
+                  ),
+                  Text(
+                    '● ${controller.coins}C · ${formatHoursMinutes(controller.todayFocusMinutes)}/${formatHoursMinutes(controller.dailyTargetMinutes)}',
+                    style: BrutalTypography.mono(
+                      10,
+                      color: BrutalColors.accentMint,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              if (cat == null)
+                BrutalCard(
+                  borderColor: BrutalColors.accentMint,
+                  onTap: () => showCatAdoptionDialog(context, controller),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: BrutalColors.accentMint,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: BrutalColors.pureBlack,
+                            width: 2.5,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.pets_rounded,
+                          color: BrutalColors.pureBlack,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'ADOPT YOUR DAY-1 KITTEN',
+                              style: BrutalTypography.mono(12),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Choose a breed on your first Focus Session to raise a real-time 3D cat.',
+                              style: BrutalTypography.body(
+                                12,
+                                color: BrutalColors.mutedGray,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.arrow_forward_rounded,
+                        color: BrutalColors.accentMint,
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Column(
+                  children: [
+                    Cat3DViewport(
+                      cat: cat,
+                      ownedToys: controller.ownedToys,
+                      ownedBeds: controller.ownedBeds,
+                      height: 215,
+                      compact: true,
+                      onPetted: () => controller.petActiveCat(),
+                    ),
+                    const SizedBox(height: 10),
+                    BrutalButton(
+                      fullWidth: true,
+                      backgroundColor: BrutalColors.surfaceCharcoal,
+                      borderColor: BrutalColors.starkWhite,
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                CatSanctuaryScreen(controller: controller),
+                          ),
+                        );
+                      },
+                      child: Text(
+                        'OPEN ${cat.name.toUpperCase()}\'S 3D SANCTUARY (FEED · SHOP · VET) →',
+                        style: BrutalTypography.mono(
+                          11,
+                          color: BrutalColors.accentYellow,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
               const SizedBox(height: 24),
 
-              // 4. ACTIVE RULES STRIP
+              // ACTIVE RULES STRIP
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
