@@ -222,9 +222,54 @@ class KineticMethodChannel(
                 result.success(true)
             }
 
+            "startVaultLock" -> {
+                val durationMinutes = (call.argument<Number>("durationMinutes") ?: 720).toInt().coerceIn(30, 10080)
+                val durationMs = durationMinutes.toLong() * 60L * 1000L
+                val now = SystemClock.elapsedRealtime()
+                val current = prefs.getVaultLock()
+                val newEnd = now + durationMs
+                // One-way ratchet: never shorten an already-active vault lock
+                val finalEnd = if (current.active && current.endElapsedRealtimeMs > newEnd) {
+                    current.endElapsedRealtimeMs
+                } else {
+                    newEnd
+                }
+                val vault = VaultLockNative(
+                    active = true,
+                    endElapsedRealtimeMs = finalEnd,
+                    remainingMsBackup = (finalEnd - now).coerceAtLeast(0L),
+                    durationMinutes = durationMinutes,
+                    cooldownRequestedAtElapsedMs = 0L
+                )
+                prefs.saveVaultLock(vault)
+                result.success(buildVaultStatusMap(vault))
+            }
+
+            "requestVaultCooldownUnlock" -> {
+                val current = prefs.getVaultLock()
+                if (!current.active) {
+                    result.success(buildVaultStatusMap(current))
+                    return
+                }
+                val now = SystemClock.elapsedRealtime()
+                val updated = if (current.cooldownRequestedAtElapsedMs == 0L) {
+                    current.copy(cooldownRequestedAtElapsedMs = now)
+                } else {
+                    current
+                }
+                prefs.saveVaultLock(updated)
+                result.success(buildVaultStatusMap(updated))
+            }
+
+            "getVaultStatus" -> {
+                val vault = prefs.getVaultLock()
+                result.success(buildVaultStatusMap(vault))
+            }
+
             "deactivateDeviceAdmin" -> {
                 val focus = prefs.getFocusSession()
-                if (focus.active) {
+                val vault = prefs.getVaultLock()
+                if (focus.active || vault.active) {
                     result.success(false)
                 } else {
                     try {
@@ -242,6 +287,28 @@ class KineticMethodChannel(
 
             else -> result.notImplemented()
         }
+    }
+
+    private fun buildVaultStatusMap(vault: VaultLockNative): Map<String, Any> {
+        val now = SystemClock.elapsedRealtime()
+        val remainingSeconds = if (vault.active) {
+            ((vault.endElapsedRealtimeMs - now).coerceAtLeast(0L) / 1000L).toInt()
+        } else {
+            0
+        }
+        val cooldownRemainingSeconds = if (vault.active && vault.cooldownRequestedAtElapsedMs > 0L) {
+            val elapsed = now - vault.cooldownRequestedAtElapsedMs
+            ((KineticPrefs.VAULT_COOLDOWN_MS - elapsed).coerceAtLeast(0L) / 1000L).toInt()
+        } else {
+            0
+        }
+        return mapOf(
+            "active" to vault.active,
+            "remainingSeconds" to remainingSeconds,
+            "durationMinutes" to vault.durationMinutes,
+            "cooldownActive" to (vault.cooldownRequestedAtElapsedMs > 0L),
+            "cooldownRemainingSeconds" to cooldownRemainingSeconds
+        )
     }
 
     private fun buildFocusStatusMap(session: FocusSessionNative): Map<String, Any> {

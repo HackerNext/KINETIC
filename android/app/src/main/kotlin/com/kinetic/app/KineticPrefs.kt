@@ -44,6 +44,14 @@ data class FocusSessionNative(
     val cooldownUnlockRequestedAtElapsedMs: Long // 0 if not requested
 )
 
+data class VaultLockNative(
+    val active: Boolean,
+    val endElapsedRealtimeMs: Long,
+    val remainingMsBackup: Long,
+    val durationMinutes: Int,
+    val cooldownRequestedAtElapsedMs: Long // 0 if not requested
+)
+
 class KineticPrefs(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -55,6 +63,7 @@ class KineticPrefs(context: Context) {
         private const val KEY_TAMPER = "tamper_config_json"
         private const val KEY_EMERGENCY_DOCK = "emergency_dock_json"
         private const val KEY_FOCUS = "focus_session_json"
+        private const val KEY_VAULT = "vault_lock_json"
         private const val KEY_PENDING_COMPLETED = "pending_completed_focus_json"
         private const val KEY_PENALTY_PACKAGES = "penalty_blocked_packages_json"
         private const val KEY_PENALTY_DATE = "penalty_blocked_date"
@@ -66,6 +75,7 @@ class KineticPrefs(context: Context) {
         private const val KEY_COOLDOWNS = "app_cooldowns_elapsed_json"
         private const val KEY_GRANTED_SESSIONS = "app_granted_sessions_elapsed_json"
         const val STRICT_COOLDOWN_MS = 15L * 60L * 1000L
+        const val VAULT_COOLDOWN_MS = 30L * 60L * 1000L
     }
 
     fun todayKey(): String =
@@ -362,7 +372,92 @@ class KineticPrefs(context: Context) {
             val remaining = (session.endElapsedRealtimeMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
             saveFocusSession(session.copy(remainingMsBackup = remaining))
         }
+        updateVaultHeartbeat()
     }
+    // --- MONOTONIC VAULT LOCK (FREEZES RULES & GUARD TOGGLES) ---
+    fun saveVaultLock(vault: VaultLockNative) {
+        val obj = JSONObject()
+        obj.put("active", vault.active)
+        obj.put("endElapsedRealtimeMs", vault.endElapsedRealtimeMs)
+        obj.put("remainingMsBackup", vault.remainingMsBackup)
+        obj.put("durationMinutes", vault.durationMinutes)
+        obj.put("cooldownRequestedAtElapsedMs", vault.cooldownRequestedAtElapsedMs)
+        prefs.edit().putString(KEY_VAULT, obj.toString()).apply()
+    }
+
+    fun getVaultLock(): VaultLockNative {
+        val raw = prefs.getString(KEY_VAULT, null) ?: return inactiveVault()
+        return try {
+            val obj = JSONObject(raw)
+            val active = obj.optBoolean("active", false)
+            val endElapsed = obj.optLong("endElapsedRealtimeMs", 0L)
+            val durationMin = obj.optInt("durationMinutes", 720)
+            val cooldownReq = obj.optLong("cooldownRequestedAtElapsedMs", 0L)
+            val now = SystemClock.elapsedRealtime()
+
+            if (active && endElapsed <= now) {
+                val cleared = inactiveVault()
+                saveVaultLock(cleared)
+                return cleared
+            }
+            if (active && cooldownReq > 0L && (now - cooldownReq) >= VAULT_COOLDOWN_MS) {
+                val cleared = inactiveVault()
+                saveVaultLock(cleared)
+                return cleared
+            }
+
+            VaultLockNative(
+                active = active,
+                endElapsedRealtimeMs = endElapsed,
+                remainingMsBackup = if (active) (endElapsed - now).coerceAtLeast(0L) else 0L,
+                durationMinutes = durationMin,
+                cooldownRequestedAtElapsedMs = cooldownReq
+            )
+        } catch (_: Exception) {
+            inactiveVault()
+        }
+    }
+
+    fun inactiveVault(): VaultLockNative = VaultLockNative(
+        active = false,
+        endElapsedRealtimeMs = 0L,
+        remainingMsBackup = 0L,
+        durationMinutes = 720,
+        cooldownRequestedAtElapsedMs = 0L
+    )
+
+    fun updateVaultHeartbeat() {
+        val vault = getVaultLock()
+        if (vault.active) {
+            val rem = (vault.endElapsedRealtimeMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            saveVaultLock(vault.copy(remainingMsBackup = rem))
+        }
+    }
+
+    fun restoreVaultAfterReboot() {
+        val raw = prefs.getString(KEY_VAULT, null) ?: return
+        try {
+            val obj = JSONObject(raw)
+            val active = obj.optBoolean("active", false)
+            val remBackup = obj.optLong("remainingMsBackup", 0L)
+            if (!active || remBackup <= 0L) {
+                saveVaultLock(inactiveVault())
+                return
+            }
+            val now = SystemClock.elapsedRealtime()
+            saveVaultLock(
+                VaultLockNative(
+                    active = true,
+                    endElapsedRealtimeMs = now + remBackup,
+                    remainingMsBackup = remBackup,
+                    durationMinutes = obj.optInt("durationMinutes", 720),
+                    cooldownRequestedAtElapsedMs = 0L
+                )
+            )
+        } catch (_: Exception) {
+        }
+    }
+
 
     fun restoreFocusAfterReboot() {
         val raw = prefs.getString(KEY_FOCUS, null) ?: return
@@ -405,6 +500,7 @@ class KineticPrefs(context: Context) {
                 .apply()
         } catch (_: Exception) {
         }
+        restoreVaultAfterReboot()
     }
 
     fun inactiveFocus(): FocusSessionNative = FocusSessionNative(

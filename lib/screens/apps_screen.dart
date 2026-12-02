@@ -22,6 +22,7 @@ class _AppsScreenState extends State<AppsScreen> {
       listenable: widget.controller,
       builder: (context, _) {
         final surgical = widget.controller.surgicalConfig;
+        final vaultLocked = widget.controller.isVaultOrFocusLocked;
         final filteredApps = widget.controller.installedApps.where((app) {
           if (_searchQuery.trim().isEmpty) return true;
           final q = _searchQuery.toLowerCase();
@@ -47,6 +48,21 @@ class _AppsScreenState extends State<AppsScreen> {
                       color: BrutalColors.mutedGray,
                     ),
                   ),
+                  if (vaultLocked) ...[
+                    const SizedBox(height: 12),
+                    BrutalCard(
+                      backgroundColor: BrutalColors.dangerRed,
+                      borderColor: BrutalColors.pureBlack,
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        '🔒 VAULT LOCK ACTIVE · TIGHTEN ONLY: You can add stricter limits or SEAL apps, but you cannot loosen caps or turn blockers OFF until Vault Lock expires.',
+                        style: BrutalTypography.mono(
+                          10,
+                          color: BrutalColors.starkWhite,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
 
                   // SURGICAL SECTION BLOCKER CARD
@@ -192,7 +208,19 @@ class _AppsScreenState extends State<AppsScreen> {
                           widget.controller.dailyOpens[app.packageName] ?? 0,
                       onModeSelected: (mode) async {
                         final updated = rule.copyWith(mode: mode);
-                        await widget.controller.updateAppRule(updated);
+                        final ok = await widget.controller.updateAppRule(updated);
+                        if (!ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: BrutalColors.dangerRed,
+                              content: Text(
+                                'VAULT LOCKED: Cannot loosen rule until lock expires.',
+                                style: BrutalTypography.mono(11),
+                              ),
+                            ),
+                          );
+                          return;
+                        }
                         if (mode == AppRuleMode.limit && context.mounted) {
                           _openLimitConfigSheet(context, app, updated);
                         }
@@ -217,6 +245,11 @@ class _AppsScreenState extends State<AppsScreen> {
     int cap = initialRule.dailyOpenCap;
     int sessionMin = initialRule.sessionMinutes;
     int cooldownMin = initialRule.cooldownMinutes;
+    final locked = widget.controller.isVaultOrFocusLocked &&
+        initialRule.mode == AppRuleMode.limit;
+    final maxCap = locked ? initialRule.dailyOpenCap : 50;
+    final maxSession = locked ? initialRule.sessionMinutes : 30;
+    final minCooldown = locked ? initialRule.cooldownMinutes : 5;
 
     showModalBottomSheet(
       context: context,
@@ -249,19 +282,19 @@ class _AppsScreenState extends State<AppsScreen> {
                     label: 'DAILY OPEN CAP',
                     valueText: '$cap OPENS / DAY',
                     onMinus: () =>
-                        setSheetState(() => cap = (cap - 1).clamp(1, 50)),
+                        setSheetState(() => cap = (cap - 1).clamp(1, maxCap)),
                     onPlus: () =>
-                        setSheetState(() => cap = (cap + 1).clamp(1, 50)),
+                        setSheetState(() => cap = (cap + 1).clamp(1, maxCap)),
                   ),
                   const SizedBox(height: 12),
                   _StepperControl(
                     label: 'AUTO-EJECT SESSION',
                     valueText: '$sessionMin MIN',
                     onMinus: () => setSheetState(
-                      () => sessionMin = (sessionMin - 1).clamp(1, 30),
+                      () => sessionMin = (sessionMin - 1).clamp(1, maxSession),
                     ),
                     onPlus: () => setSheetState(
-                      () => sessionMin = (sessionMin + 1).clamp(1, 30),
+                      () => sessionMin = (sessionMin + 1).clamp(1, maxSession),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -269,10 +302,10 @@ class _AppsScreenState extends State<AppsScreen> {
                     label: 'POST-SESSION COOLDOWN',
                     valueText: '$cooldownMin MIN',
                     onMinus: () => setSheetState(
-                      () => cooldownMin = (cooldownMin - 5).clamp(5, 120),
+                      () => cooldownMin = (cooldownMin - 5).clamp(minCooldown, 120),
                     ),
                     onPlus: () => setSheetState(
-                      () => cooldownMin = (cooldownMin + 5).clamp(5, 120),
+                      () => cooldownMin = (cooldownMin + 5).clamp(minCooldown, 120),
                     ),
                   ),
                   const SizedBox(height: 20),

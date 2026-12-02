@@ -264,3 +264,31 @@ class PermissionStatus {
     );
   }
 }
+
+
+class VaultLockStatus {
+  final bool active;
+  final int remainingSeconds;
+  final int durationMinutes;
+  final bool cooldownActive;
+  final int cooldownRemainingSeconds;
+
+  const VaultLockStatus({
+    this.active = false,
+    this.remainingSeconds = 0,
+    this.durationMinutes = 720,
+    this.cooldownActive = false,
+    this.cooldownRemainingSeconds = 0,
+  });
+
+  factory VaultLockStatus.fromMap(Map<dynamic, dynamic> map) {
+    return VaultLockStatus(
+      active: map['active'] as bool? ?? false,
+      remainingSeconds: (map['remainingSeconds'] as num?)?.toInt() ?? 0,
+      durationMinutes: (map['durationMinutes'] as num?)?.toInt() ?? 720,
+      cooldownActive: map['cooldownActive'] as bool? ?? false,
+      cooldownRemainingSeconds:
+          (map['cooldownRemainingSeconds'] as num?)?.toInt() ?? 0,
+    );
+  }
+}

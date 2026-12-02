@@ -25,6 +25,8 @@ class KineticController extends ChangeNotifier {
   List<String> examAllowlist = [];
 
   FocusSessionStatus focusStatus = const FocusSessionStatus();
+  VaultLockStatus vaultStatus = const VaultLockStatus();
+  int selectedVaultMinutes = 720; // Default 12H
   PermissionStatus permissions = const PermissionStatus();
   List<AppUsageItem> usageStats = [];
 
@@ -79,6 +81,9 @@ class KineticController extends ChangeNotifier {
   int get effectiveNextSessionDuration =>
       selectedDurationMinutes + pendingPunishmentMinutes;
 
+  /// True whenever Vault Lock OR a Focus Session is active (enforces tighten-only ratchet)
+  bool get isVaultOrFocusLocked => vaultStatus.active || focusStatus.active;
+
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
 
@@ -106,7 +111,7 @@ class KineticController extends ChangeNotifier {
     activeCatId = prefs.getString('active_cat_id');
     pendingPunishmentMinutes = prefs.getInt('pending_punishment_minutes') ?? 0;
     penaltyBlockedDate = prefs.getString('penalty_blocked_date') ?? '';
-    penaltyBlockedPackagesToday = penaltyBlockedDate == todayKey()
+    penaltyBlockedPackagesToday = penaltyBlockedDate == todayKey
         ? _decodeStringList(prefs.getString('penalty_blocked_packages'))
         : [];
     lastDailyEvalDate = prefs.getString('last_daily_eval_date') ?? '';
@@ -170,6 +175,7 @@ class KineticController extends ChangeNotifier {
     final results = await Future.wait([
       _bridge.checkPermissions(),
       _bridge.getFocusStatus(),
+      _bridge.getVaultStatus(),
       _bridge.getNativeMetrics(),
       _bridge.getUsageStats(),
       _db.getTodayFocusMinutes(),
@@ -177,8 +183,9 @@ class KineticController extends ChangeNotifier {
 
     permissions = results[0] as PermissionStatus;
     focusStatus = results[1] as FocusSessionStatus;
+    vaultStatus = results[2] as VaultLockStatus;
 
-    final metrics = results[2] as Map<String, dynamic>;
+    final metrics = results[3] as Map<String, dynamic>;
     impulsesDeflectedTotal =
         (metrics['impulsesDeflectedTotal'] as num?)?.toInt() ?? 0;
     impulsesDeflectedToday =
@@ -191,22 +198,28 @@ class KineticController extends ChangeNotifier {
       );
     }
 
-    usageStats = results[3] as List<AppUsageItem>;
-    todayFocusMinutes = results[4] as int;
+    usageStats = results[4] as List<AppUsageItem>;
+    todayFocusMinutes = results[5] as int;
     notifyListeners();
   }
 
   Future<void> _onTick() async {
+    bool changed = false;
     if (focusStatus.active) {
       final updated = await _bridge.getFocusStatus();
       final justEnded = focusStatus.active && !updated.active;
       focusStatus = updated;
+      changed = true;
       if (justEnded) {
         await _processCompletedNativeSessions();
         todayFocusMinutes = await _db.getTodayFocusMinutes();
       }
-      notifyListeners();
     }
+    if (vaultStatus.active) {
+      vaultStatus = await _bridge.getVaultStatus();
+      changed = true;
+    }
+    if (changed) notifyListeners();
   }
 
   Future<void> _processCompletedNativeSessions() async {
@@ -550,14 +563,50 @@ class KineticController extends ChangeNotifier {
     return segments.isNotEmpty ? segments.last.toUpperCase() : packageName;
   }
 
-  Future<void> updateAppRule(AppRule updated) async {
+  int _modeStrictness(AppRuleMode mode) {
+    switch (mode) {
+      case AppRuleMode.open:
+        return 0;
+      case AppRuleMode.limit:
+        return 1;
+      case AppRuleMode.seal:
+        return 2;
+    }
+  }
+
+  /// Returns false if blocked by Vault Lock / Active Focus one-way ratchet.
+  Future<bool> updateAppRule(AppRule updated) async {
+    final current = ruleFor(updated.packageName);
+    if (isVaultOrFocusLocked) {
+      // One-way ratchet: cannot loosen mode (SEAL -> LIMIT/OPEN or LIMIT -> OPEN)
+      if (_modeStrictness(updated.mode) < _modeStrictness(current.mode)) {
+        return false;
+      }
+      // If staying in LIMIT mode, cannot raise daily cap, increase session time, or shorten cooldown
+      if (current.mode == AppRuleMode.limit && updated.mode == AppRuleMode.limit) {
+        if (updated.dailyOpenCap > current.dailyOpenCap ||
+            updated.sessionMinutes > current.sessionMinutes ||
+            updated.cooldownMinutes < current.cooldownMinutes) {
+          return false;
+        }
+      }
+    }
     rules[updated.packageName] = updated;
     await _db.upsertRule(updated);
     await _bridge.syncRules(rules.values.toList());
     notifyListeners();
+    return true;
   }
 
-  Future<void> updateSurgicalConfig(SurgicalConfig updated) async {
+  /// Returns false if trying to disable an active surgical blocker while Vault/Focus locked.
+  Future<bool> updateSurgicalConfig(SurgicalConfig updated) async {
+    if (isVaultOrFocusLocked) {
+      if ((surgicalConfig.blockYoutubeShorts && !updated.blockYoutubeShorts) ||
+          (surgicalConfig.blockInstagramReels && !updated.blockInstagramReels) ||
+          (surgicalConfig.blockInAppBrowsers && !updated.blockInAppBrowsers)) {
+        return false;
+      }
+    }
     surgicalConfig = updated;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('s_yt_shorts', updated.blockYoutubeShorts);
@@ -565,10 +614,20 @@ class KineticController extends ChangeNotifier {
     await prefs.setBool('s_in_app_browser', updated.blockInAppBrowsers);
     await _bridge.syncSurgicalConfig(updated);
     notifyListeners();
+    return true;
   }
 
-  Future<void> updateTamperConfig(TamperConfig updated) async {
-    if (focusStatus.active) return;
+  /// One-way ratchet: can still turn tamper protections ON while locked, never OFF.
+  Future<bool> updateTamperConfig(TamperConfig updated) async {
+    if (isVaultOrFocusLocked) {
+      if ((tamperConfig.blockForceStopUninstall && !updated.blockForceStopUninstall) ||
+          (tamperConfig.blockAccessibilityToggle && !updated.blockAccessibilityToggle) ||
+          (tamperConfig.blockDateTimeChanges && !updated.blockDateTimeChanges) ||
+          (tamperConfig.blockSplitScreen && !updated.blockSplitScreen) ||
+          (tamperConfig.blockSettingsDuringLock && !updated.blockSettingsDuringLock)) {
+        return false;
+      }
+    }
     tamperConfig = updated;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('t_force_stop', updated.blockForceStopUninstall);
@@ -577,6 +636,22 @@ class KineticController extends ChangeNotifier {
     await prefs.setBool('t_split_screen', updated.blockSplitScreen);
     await prefs.setBool('t_settings_lock', updated.blockSettingsDuringLock);
     await _bridge.syncTamperConfig(updated);
+    notifyListeners();
+    return true;
+  }
+
+  void setSelectedVaultMinutes(int minutes) {
+    selectedVaultMinutes = minutes;
+    notifyListeners();
+  }
+
+  Future<void> startVaultLock() async {
+    vaultStatus = await _bridge.startVaultLock(selectedVaultMinutes);
+    notifyListeners();
+  }
+
+  Future<void> requestVaultCooldownUnlock() async {
+    vaultStatus = await _bridge.requestVaultCooldownUnlock();
     notifyListeners();
   }
 
@@ -645,7 +720,7 @@ class KineticController extends ChangeNotifier {
   }
 
   Future<void> deactivateDeviceAdmin() async {
-    if (focusStatus.active) return;
+    if (isVaultOrFocusLocked) return;
     await _bridge.deactivateDeviceAdmin();
     await refreshSystemState();
   }

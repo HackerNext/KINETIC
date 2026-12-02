@@ -167,4 +167,33 @@ class NativeBridge {
       return false;
     }
   }
+
+  Future<VaultLockStatus> startVaultLock(int durationMinutes) async {
+    try {
+      final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'startVaultLock',
+        {'durationMinutes': durationMinutes},
+      );
+      if (res != null) return VaultLockStatus.fromMap(res);
+    } catch (_) {}
+    return const VaultLockStatus();
+  }
+
+  Future<VaultLockStatus> requestVaultCooldownUnlock() async {
+    try {
+      final res = await _channel
+          .invokeMethod<Map<dynamic, dynamic>>('requestVaultCooldownUnlock');
+      if (res != null) return VaultLockStatus.fromMap(res);
+    } catch (_) {}
+    return const VaultLockStatus();
+  }
+
+  Future<VaultLockStatus> getVaultStatus() async {
+    try {
+      final res =
+          await _channel.invokeMethod<Map<dynamic, dynamic>>('getVaultStatus');
+      if (res != null) return VaultLockStatus.fromMap(res);
+    } catch (_) {}
+    return const VaultLockStatus();
+  }
 }

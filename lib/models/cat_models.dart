@@ -718,7 +718,7 @@ class CatProfile {
       ];
       eyeType = pool[rng.nextInt(pool.length)];
     } else {
-      final pool = CatEyeType.values;
+      const pool = CatEyeType.values;
       eyeType = pool[rng.nextInt(pool.length)];
     }
 

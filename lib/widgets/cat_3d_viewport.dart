@@ -818,8 +818,8 @@ class _Cat3DPainter extends CustomPainter {
   ) {
     if (bedId == 'bed_box') {
       // 3D Cardboard Box
-      final boxColor = const Color(0xFFB88958);
-      final darkBox = const Color(0xFF8C6239);
+      const boxColor = Color(0xFFB88958);
+      const darkBox = Color(0xFF8C6239);
       _add3DPoly(
         queue,
         size,

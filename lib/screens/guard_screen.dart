@@ -8,6 +8,20 @@ class GuardScreen extends StatelessWidget {
 
   const GuardScreen({super.key, required this.controller});
 
+  String _formatVaultRemaining(int totalSeconds) {
+    final days = totalSeconds ~/ 86400;
+    final hours = (totalSeconds % 86400) ~/ 3600;
+    final mins = (totalSeconds % 3600) ~/ 60;
+    final secs = totalSeconds % 60;
+    if (days > 0) {
+      return '${days}D ${hours.toString().padLeft(2, '0')}H ${mins.toString().padLeft(2, '0')}M';
+    }
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+    }
+    return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -15,27 +29,171 @@ class GuardScreen extends StatelessWidget {
       builder: (context, _) {
         final perms = controller.permissions;
         final tamper = controller.tamperConfig;
-        final isLocked = controller.focusStatus.active;
+        final vault = controller.vaultStatus;
+        final isLocked = controller.isVaultOrFocusLocked;
 
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('TAMPER GUARD & DOCK', style: BrutalTypography.display(24)),
+              Text('TAMPER GUARD & VAULT', style: BrutalTypography.display(24)),
               const SizedBox(height: 4),
               Text(
-                'OS-level uninstall lock, native permissions, and anti-bypass shields.',
+                'OS-level uninstall lock, timed Vault Lock, and anti-bypass shields.',
                 style: BrutalTypography.body(13, color: BrutalColors.mutedGray),
               ),
               const SizedBox(height: 18),
 
+              // 1. STRICT VAULT LOCK CARD (ONE-WAY RATCHET)
+              Text('STRICT VAULT LOCK', style: BrutalTypography.mono(11)),
+              const SizedBox(height: 10),
+              BrutalCard(
+                backgroundColor: vault.active
+                    ? BrutalColors.accentYellow
+                    : BrutalColors.surfaceCharcoal,
+                borderColor: vault.active
+                    ? BrutalColors.pureBlack
+                    : BrutalColors.accentYellow,
+                borderWidth: 3,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        BrutalBadge(
+                          label: vault.active
+                              ? '● VAULT SEALED'
+                              : '● ONE-WAY RATCHET',
+                          backgroundColor: vault.active
+                              ? BrutalColors.pureBlack
+                              : BrutalColors.accentYellow,
+                          textColor: vault.active
+                              ? BrutalColors.accentYellow
+                              : BrutalColors.pureBlack,
+                          borderColor: BrutalColors.pureBlack,
+                        ),
+                        const Spacer(),
+                        if (vault.active)
+                          Text(
+                            _formatVaultRemaining(vault.remainingSeconds),
+                            style: BrutalTypography.mono(
+                              14,
+                              color: BrutalColors.pureBlack,
+                              weight: FontWeight.w800,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      vault.active
+                          ? 'Rules, SEAL toggles, Surgical blockers, Device Admin, and Guard switches cannot be turned OFF or loosened. You can still tighten rules.'
+                          : 'Freeze all app limits, SEAL toggles, and Guard switches so you cannot impulsively turn them off. Tightening rules still works.',
+                      style: BrutalTypography.body(
+                        12,
+                        color: vault.active
+                            ? BrutalColors.pureBlack
+                            : BrutalColors.mutedGray,
+                        weight:
+                            vault.active ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (!vault.active) ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: const [
+                          MapEntry('6H', 360),
+                          MapEntry('12H', 720),
+                          MapEntry('24H', 1440),
+                          MapEntry('3D', 4320),
+                          MapEntry('7D', 10080),
+                        ].map((entry) {
+                          final selected =
+                              controller.selectedVaultMinutes == entry.value;
+                          return GestureDetector(
+                            onTap: () =>
+                                controller.setSelectedVaultMinutes(entry.value),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? BrutalColors.accentYellow
+                                    : BrutalColors.bgPitch,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: selected
+                                      ? BrutalColors.pureBlack
+                                      : BrutalColors.starkWhite,
+                                  width: 2,
+                                ),
+                              ),
+                              child: Text(
+                                entry.key,
+                                style: BrutalTypography.mono(
+                                  11,
+                                  color: selected
+                                      ? BrutalColors.pureBlack
+                                      : BrutalColors.starkWhite,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 14),
+                      BrutalButton(
+                        fullWidth: true,
+                        backgroundColor: BrutalColors.accentYellow,
+                        onPressed: controller.startVaultLock,
+                        child: Text(
+                          'ACTIVATE VAULT LOCK',
+                          style: BrutalTypography.mono(
+                            12,
+                            color: BrutalColors.pureBlack,
+                            weight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ] else ...[
+                      BrutalButton(
+                        fullWidth: true,
+                        backgroundColor: BrutalColors.dangerRed,
+                        borderColor: BrutalColors.pureBlack,
+                        onPressed: vault.cooldownActive
+                            ? null
+                            : controller.requestVaultCooldownUnlock,
+                        child: Text(
+                          vault.cooldownActive
+                              ? 'EMERGENCY UNLOCK IN ${_formatVaultRemaining(vault.cooldownRemainingSeconds)}'
+                              : 'REQUEST 30M EMERGENCY COOLDOWN UNLOCK',
+                          style: BrutalTypography.mono(
+                            11,
+                            color: BrutalColors.starkWhite,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 22),
+
+              // 2. CORE ANDROID PERMISSIONS
               Text('CORE ANDROID PERMISSIONS', style: BrutalTypography.mono(11)),
               const SizedBox(height: 10),
               _PermissionCard(
                 title: 'UNINSTALL PROTECTION (DEVICE ADMIN)',
                 subtitle: perms.deviceAdmin
-                    ? 'Active — Android blocks uninstallation. Tap to deactivate (only when unlocked).'
+                    ? (isLocked
+                        ? 'Active & Locked — cannot be deactivated while Vault or Focus is active.'
+                        : 'Active — Android blocks uninstallation. Tap to deactivate.')
                     : 'Required so Android OS physically disables the Uninstall button for KINETIC.',
                 granted: perms.deviceAdmin,
                 onTap: () {
@@ -51,7 +209,8 @@ class GuardScreen extends StatelessWidget {
               const SizedBox(height: 10),
               _PermissionCard(
                 title: 'ACCESSIBILITY SERVICE',
-                subtitle: 'Powers real-time interception, Shorts blocking & Settings tamper guard',
+                subtitle:
+                    'Powers real-time interception, Shorts blocking & Settings tamper guard',
                 granted: perms.accessibility && perms.serviceRunning,
                 onTap: () => controller.openPermissionSettings('accessibility'),
               ),
@@ -72,6 +231,7 @@ class GuardScreen extends StatelessWidget {
 
               const SizedBox(height: 22),
 
+              // 3. SETTINGS TAMPER PROTECTION (ONE-WAY RATCHET WHEN LOCKED)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -79,7 +239,7 @@ class GuardScreen extends StatelessWidget {
                       style: BrutalTypography.mono(11)),
                   if (isLocked)
                     const BrutalBadge(
-                      label: 'LOCKED IN SESSION',
+                      label: 'CANNOT TURN OFF',
                       backgroundColor: BrutalColors.dangerRed,
                       textColor: BrutalColors.pureBlack,
                       borderColor: BrutalColors.pureBlack,
@@ -96,7 +256,8 @@ class GuardScreen extends StatelessWidget {
                       subtitle:
                           'Blocks App Info, Device Admin deactivation & launcher uninstall popups',
                       value: tamper.blockForceStopUninstall,
-                      locked: isLocked,
+                      lockedOffBlocked:
+                          isLocked && tamper.blockForceStopUninstall,
                       onChanged: (v) => controller.updateTamperConfig(
                         tamper.copyWith(blockForceStopUninstall: v),
                       ),
@@ -107,7 +268,8 @@ class GuardScreen extends StatelessWidget {
                       subtitle:
                           'Prevents turning off KINETIC Shield Engine in Android Accessibility',
                       value: tamper.blockAccessibilityToggle,
-                      locked: isLocked,
+                      lockedOffBlocked:
+                          isLocked && tamper.blockAccessibilityToggle,
                       onChanged: (v) => controller.updateTamperConfig(
                         tamper.copyWith(blockAccessibilityToggle: v),
                       ),
@@ -118,7 +280,8 @@ class GuardScreen extends StatelessWidget {
                       subtitle:
                           'Immediately bounces out of Settings while rules or a Focus Session are active (Quick Settings Wi-Fi/Brightness still work)',
                       value: tamper.blockSettingsDuringLock,
-                      locked: isLocked,
+                      lockedOffBlocked:
+                          isLocked && tamper.blockSettingsDuringLock,
                       onChanged: (v) => controller.updateTamperConfig(
                         tamper.copyWith(blockSettingsDuringLock: v),
                       ),
@@ -129,7 +292,8 @@ class GuardScreen extends StatelessWidget {
                       subtitle:
                           'Blocks System Date & Time settings in addition to monotonic kernel timers',
                       value: tamper.blockDateTimeChanges,
-                      locked: isLocked,
+                      lockedOffBlocked:
+                          isLocked && tamper.blockDateTimeChanges,
                       onChanged: (v) => controller.updateTamperConfig(
                         tamper.copyWith(blockDateTimeChanges: v),
                       ),
@@ -140,7 +304,7 @@ class GuardScreen extends StatelessWidget {
                       subtitle:
                           'Prevents multi-window bypasses during Focus Sessions',
                       value: tamper.blockSplitScreen,
-                      locked: isLocked,
+                      lockedOffBlocked: isLocked && tamper.blockSplitScreen,
                       onChanged: (v) => controller.updateTamperConfig(
                         tamper.copyWith(blockSplitScreen: v),
                       ),
@@ -151,6 +315,7 @@ class GuardScreen extends StatelessWidget {
 
               const SizedBox(height: 22),
 
+              // 4. EMERGENCY UTILITY DOCK
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -350,21 +515,21 @@ class _GuardToggleRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool value;
-  final bool locked;
+  final bool lockedOffBlocked;
   final ValueChanged<bool> onChanged;
 
   const _GuardToggleRow({
     required this.title,
     required this.subtitle,
     required this.value,
-    required this.locked,
+    required this.lockedOffBlocked,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
     return Opacity(
-      opacity: locked ? 0.55 : 1.0,
+      opacity: lockedOffBlocked ? 0.65 : 1.0,
       child: Row(
         children: [
           Expanded(
@@ -374,10 +539,14 @@ class _GuardToggleRow extends StatelessWidget {
                 Text(title, style: BrutalTypography.mono(11)),
                 const SizedBox(height: 3),
                 Text(
-                  subtitle,
+                  lockedOffBlocked
+                      ? '🔒 Locked ON until Vault Lock / Focus ends'
+                      : subtitle,
                   style: BrutalTypography.body(
                     11,
-                    color: BrutalColors.mutedGray,
+                    color: lockedOffBlocked
+                        ? BrutalColors.accentYellow
+                        : BrutalColors.mutedGray,
                   ),
                 ),
               ],
@@ -387,7 +556,7 @@ class _GuardToggleRow extends StatelessWidget {
           BrutalSwitch(
             value: value,
             activeColor: BrutalColors.dangerRed,
-            onChanged: locked ? (_) {} : onChanged,
+            onChanged: lockedOffBlocked ? (_) {} : onChanged,
           ),
         ],
       ),

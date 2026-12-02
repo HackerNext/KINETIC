@@ -362,7 +362,8 @@ class KineticAccessibilityService : AccessibilityService() {
     private fun checkLauncherUninstallDialog(event: AccessibilityEvent): Boolean {
         val tamper = prefs.getTamperConfig()
         val focus = prefs.getFocusSession()
-        if (!tamper.blockForceStopUninstall && !focus.active) return false
+        val vault = prefs.getVaultLock()
+        if (!tamper.blockForceStopUninstall && !focus.active && !vault.active) return false
 
         val text = collectAllScreenText(event)
         if (text.contains("kinetic") &&
@@ -377,10 +378,12 @@ class KineticAccessibilityService : AccessibilityService() {
     private fun checkTamperGuard(pkg: String, event: AccessibilityEvent): Boolean {
         val tamper = prefs.getTamperConfig()
         val focus = prefs.getFocusSession()
+        val vault = prefs.getVaultLock()
+        val strictLocked = focus.active || vault.active
 
-        // If user enabled "Block Entire Settings App During Lock" (or during active focus), bounce immediately
+        // If user enabled "Block Entire Settings App During Lock" (or during active lock), bounce immediately
         if (tamper.blockSettingsDuringLock &&
-            (focus.active || prefs.getRulesMap().values.any { it.mode != "OPEN" })
+            (strictLocked || prefs.getRulesMap().values.any { it.mode != "OPEN" })
         ) {
             bounceTamper()
             return true
@@ -389,7 +392,7 @@ class KineticAccessibilityService : AccessibilityService() {
         val anyGuardEnabled = tamper.blockForceStopUninstall ||
             tamper.blockAccessibilityToggle ||
             tamper.blockDateTimeChanges ||
-            focus.active
+            strictLocked
 
         if (!anyGuardEnabled) return false
 
@@ -407,7 +410,7 @@ class KineticAccessibilityService : AccessibilityService() {
 
         val mentionsKinetic = screenText.contains("kinetic")
 
-        val shouldBlockForceStopOrUninstall = (tamper.blockForceStopUninstall || focus.active) &&
+        val shouldBlockForceStopOrUninstall = (tamper.blockForceStopUninstall || strictLocked) &&
             (
                 (mentionsKinetic && (
                     isInstallerPkg ||
@@ -424,7 +427,7 @@ class KineticAccessibilityService : AccessibilityService() {
                 )
 
         // 2. Accessibility settings protection
-        val shouldBlockAccessibility = (tamper.blockAccessibilityToggle || focus.active) &&
+        val shouldBlockAccessibility = (tamper.blockAccessibilityToggle || strictLocked) &&
             (
                 lowerCls.contains("accessibility") ||
                     (screenText.contains("accessibility") && (
@@ -437,7 +440,7 @@ class KineticAccessibilityService : AccessibilityService() {
                 )
 
         // 3. Date & Time tamper protection
-        val shouldBlockDateTime = (tamper.blockDateTimeChanges || focus.active) &&
+        val shouldBlockDateTime = (tamper.blockDateTimeChanges || strictLocked) &&
             (
                 lowerCls.contains("datetime") ||
                     screenText.contains("date & time") ||
