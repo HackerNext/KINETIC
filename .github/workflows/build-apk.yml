@@ -1,0 +1,57 @@
+name: Build KINETIC Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter 3.27.x
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: 'stable'
+          cache: true
+
+      - name: Scaffold Gradle wrapper & default launcher icons safely
+        run: |
+          mkdir -p /tmp/flutter_scaffold
+          cd /tmp/flutter_scaffold
+          flutter create --platforms=android --org com.kinetic --project-name kinetic .
+          cd "$GITHUB_WORKSPACE"
+          cp -f /tmp/flutter_scaffold/android/gradlew android/gradlew
+          chmod +x android/gradlew
+          cp -f /tmp/flutter_scaffold/android/gradlew.bat android/gradlew.bat
+          mkdir -p android/gradle/wrapper
+          cp -f /tmp/flutter_scaffold/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
+          cp -r /tmp/flutter_scaffold/android/app/src/main/res/mipmap-* android/app/src/main/res/
+          rm -rf /tmp/flutter_scaffold
+
+      - name: Install Dart dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      - name: Upload KINETIC APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinetic-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
