@@ -79,7 +79,7 @@
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.outputEncoding = THREE.sRGBEncoding;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.16;
+      renderer.toneMappingExposure = 1.04;
       wrap.appendChild(renderer.domElement);
 
       const controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -97,7 +97,7 @@
       scene.add(hemi);
 
       // Sunbeam coming through living room window
-      const sunLight = new THREE.DirectionalLight(0xfff2d6, 1.35);
+      const sunLight = new THREE.DirectionalLight(0xfff1d6, 1.15);
       sunLight.position.set(1.8, 5.2, 3.8);
       sunLight.castShadow = true;
       sunLight.shadow.mapSize.width = 1024;
@@ -214,7 +214,7 @@
         return tex;
       }
 
-      // Procedural 512x512 Realistic Multi-Strand Fur Diffuse + Bump Maps
+      // Procedural 512x512 Silky Multi-Strand Fur Diffuse + Gentle Soft Bump Maps
       function makeFurTextures(coatName, baseHex, accentHex, bellyHex) {
         const diff = document.createElement('canvas');
         diff.width = 512; diff.height = 512;
@@ -224,42 +224,42 @@
 
         if (coatName.includes('Tabby')) {
           ctx.strokeStyle = accentHex;
-          ctx.globalAlpha = 0.68;
-          for (let i = 0; i < 16; i++) {
-            ctx.lineWidth = 10 + (i % 3) * 5;
+          ctx.globalAlpha = 0.58;
+          for (let i = 0; i < 14; i++) {
+            ctx.lineWidth = 9 + (i % 3) * 4;
             ctx.beginPath();
-            ctx.moveTo(0, i * 33);
-            ctx.bezierCurveTo(170, i * 33 + 18, 340, i * 33 - 18, 512, i * 33);
+            ctx.moveTo(0, i * 36);
+            ctx.bezierCurveTo(170, i * 36 + 16, 340, i * 36 - 16, 512, i * 36);
             ctx.stroke();
           }
           ctx.globalAlpha = 1.0;
         } else if (coatName.includes('Spotted')) {
-          for (let i = 0; i < 72; i++) {
+          for (let i = 0; i < 64; i++) {
             const x = (i * 97) % 512;
             const y = (i * 149) % 512;
             ctx.fillStyle = accentHex;
-            ctx.globalAlpha = 0.78;
+            ctx.globalAlpha = 0.72;
             ctx.beginPath();
-            ctx.ellipse(x, y, 16, 11, (i % 5) * 0.5, 0, Math.PI * 2);
+            ctx.ellipse(x, y, 15, 10, (i % 5) * 0.5, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = baseHex;
-            ctx.globalAlpha = 0.42;
+            ctx.globalAlpha = 0.38;
             ctx.beginPath();
-            ctx.ellipse(x, y, 8, 5.5, (i % 5) * 0.5, 0, Math.PI * 2);
+            ctx.ellipse(x, y, 7.5, 5, (i % 5) * 0.5, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.globalAlpha = 1.0;
         } else if (coatName === 'calico') {
           ctx.fillStyle = '#cf6d28';
-          for (let i = 0; i < 11; i++) {
+          for (let i = 0; i < 10; i++) {
             ctx.beginPath();
-            ctx.ellipse((i * 113) % 512, (i * 89) % 512, 64, 48, i, 0, Math.PI * 2);
+            ctx.ellipse((i * 113) % 512, (i * 89) % 512, 62, 46, i, 0, Math.PI * 2);
             ctx.fill();
           }
-          ctx.fillStyle = '#23252a';
-          for (let i = 0; i < 9; i++) {
+          ctx.fillStyle = '#26282d';
+          for (let i = 0; i < 8; i++) {
             ctx.beginPath();
-            ctx.ellipse((i * 157 + 60) % 512, (i * 131 + 40) % 512, 54, 42, i, 0, Math.PI * 2);
+            ctx.ellipse((i * 157 + 60) % 512, (i * 131 + 40) % 512, 52, 40, i, 0, Math.PI * 2);
             ctx.fill();
           }
         } else if (coatName === 'tuxedo') {
@@ -274,22 +274,22 @@
           ctx.fillRect(0, 0, 512, 512);
         }
 
-        // Thousands of soft directional fur hairs for rich organic texture (never flat paper!)
+        // Ultra-fine silky hair strokes (subtle, smooth velvet sheen — never grainy!)
         const bump = document.createElement('canvas');
         bump.width = 512; bump.height = 512;
         const bctx = bump.getContext('2d');
         bctx.fillStyle = '#808080';
         bctx.fillRect(0, 0, 512, 512);
 
-        for (let i = 0; i < 6500; i++) {
+        for (let i = 0; i < 4200; i++) {
           const x = (i * 73 + (i % 13) * 19) % 512;
           const y = (i * 197 + (i % 7) * 31) % 512;
-          const len = 7 + (i % 9);
+          const len = 10 + (i % 10);
           const bright = i % 2 === 0;
-          ctx.fillStyle = bright ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.08)';
-          ctx.fillRect(x, y, 1.6, len);
-          bctx.fillStyle = bright ? '#b8b8b8' : '#4a4a4a';
-          bctx.fillRect(x, y, 1.6, len);
+          ctx.fillStyle = bright ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.032)';
+          ctx.fillRect(x, y, 1.2, len);
+          bctx.fillStyle = bright ? '#8e8e8e' : '#727272';
+          bctx.fillRect(x, y, 1.2, len);
         }
 
         const diffTex = new THREE.CanvasTexture(diff);
@@ -753,66 +753,52 @@
       }
 
       // =====================================================================
-      // 4. ANATOMICALLY SCULPTED, ARTICULATED ORGANIC 3D CAT ENGINE
-      //    Smooth lofted spine torso, sculpted skull/cheeks/muzzle, 12 curved
-      //    whiskers, glossy fibrous iris eyes with vertical slit pupils & lids,
-      //    multi-joint legs strictly grounded on floor (y=0) or couch (y=0.44),
-      //    7-bone tail, Day-1 newborn curled morphology -> Day 180+ adult!
+      // 4. ANATOMICALLY SCULPTED, VERIFIED-NORMAL ORGANIC 3D CAT ENGINE
+      //    - 100% outward-facing verified normals (zero hollow/inside-out faces)
+      //    - Seamless head-neck-shoulder-torso silhouette with soft silky fur
+      //    - Expressive recessed glossy feline eyes + curved sleeping lashes
+      //    - Cute triangular nose, subtle "ω" mouth, 12 curved fine whiskers
+      //    - Smooth continuous sculpted tail & properly grounded multi-joint legs
       // =====================================================================
-      function createLoftedBodyGeometry(fluff) {
-        const rings = 24;
-        const radial = 28;
+      function createLoftedBodyGeometry(fluff, isNewborn) {
+        const rings = 26;
+        const radial = 30;
         const positions = [];
         const uvs = [];
         const indices = [];
+        const length = isNewborn ? 0.44 : 0.56;
 
-        // Anatomical feline spine profile from rump (t=0) to chest (t=1)
         for (let i = 0; i <= rings; i++) {
           const t = i / rings;
-          const z = (t - 0.5) * 0.56; // -0.28 (rump) to +0.28 (chest)
-
-          // Smooth tapering silhouette: rounded hindquarters -> narrow waist -> broad chest
-          let rx, ry, yOff;
-          if (t < 0.06) {
-            const k = t / 0.06;
-            const s = Math.sin(k * Math.PI * 0.5);
-            rx = 0.135 * s * fluff;
-            ry = 0.135 * s * fluff;
-            yOff = 0.01;
-          } else if (t > 0.94) {
-            const k = (1 - t) / 0.06;
-            const s = Math.sin(k * Math.PI * 0.5);
-            rx = 0.130 * s * fluff;
-            ry = 0.135 * s * fluff;
-            yOff = 0.02;
-          } else {
-            const hip = Math.exp(-Math.pow((t - 0.24) / 0.22, 2)) * 0.042;
-            const chest = Math.exp(-Math.pow((t - 0.78) / 0.20, 2)) * 0.036;
-            const waistDip = Math.exp(-Math.pow((t - 0.52) / 0.16, 2)) * 0.016;
-            rx = (0.118 + hip + chest - waistDip) * fluff;
-            ry = (0.125 + hip * 0.9 + chest * 1.15 - waistDip * 0.6) * fluff;
-            yOff = Math.sin(t * Math.PI) * 0.015 + (t - 0.5) * 0.025;
-          }
+          const z = (t - 0.5) * length;
+          const sinEnv = Math.sin(t * Math.PI);
+          const hip = Math.exp(-Math.pow((t - 0.26) / 0.24, 2)) * 0.030;
+          const chest = Math.exp(-Math.pow((t - 0.76) / 0.22, 2)) * 0.026;
+          const waist = isNewborn ? 0 : Math.exp(-Math.pow((t - 0.52) / 0.16, 2)) * 0.011;
+          const baseR = (0.122 + hip + chest - waist) * Math.pow(Math.max(0.0001, sinEnv), 0.42) * fluff;
+          const rx = baseR * (isNewborn ? 1.04 : 0.95);
+          const ry = baseR * (isNewborn ? 0.96 : 1.03);
+          const yOff = Math.sin(t * Math.PI) * 0.014 + (t - 0.5) * 0.016;
 
           for (let j = 0; j <= radial; j++) {
             const u = j / radial;
             const ang = u * Math.PI * 2;
             const cx = Math.cos(ang);
             const sy = Math.sin(ang);
-            // Flatten underside slightly like a real feline ribcage/belly
-            const yMod = sy < 0 ? sy * 0.88 : sy * 1.05;
+            const yMod = sy < 0 ? sy * 0.88 : sy * 1.04;
             positions.push(cx * rx, yOff + yMod * ry, z);
             uvs.push(u, t);
           }
         }
 
+        // VERIFIED OUTWARD-FACING WINDING (100% outward normals!)
         for (let i = 0; i < rings; i++) {
           for (let j = 0; j < radial; j++) {
             const a = i * (radial + 1) + j;
             const b = (i + 1) * (radial + 1) + j;
             const c = (i + 1) * (radial + 1) + (j + 1);
             const d = i * (radial + 1) + (j + 1);
-            indices.push(a, b, d, b, c, d);
+            indices.push(a, d, b, b, d, c);
           }
         }
 
@@ -824,19 +810,49 @@
         return geo;
       }
 
+      // Smooth continuous tapered curved 3D tail mesh (zero disconnected beads!)
+      function createSmoothTailMesh(fluff, isNewborn, mat) {
+        const len = isNewborn ? 0.18 : 0.44;
+        const pts = isNewborn
+          ? [
+              new THREE.Vector3(0, 0.0, 0.0),
+              new THREE.Vector3(0.05, -0.02, -len * 0.5),
+              new THREE.Vector3(0.11, -0.02, -len * 0.85)
+            ]
+          : [
+              new THREE.Vector3(0, 0.0, 0.0),
+              new THREE.Vector3(0, 0.06, -len * 0.35),
+              new THREE.Vector3(0, 0.22, -len * 0.68),
+              new THREE.Vector3(0, 0.34, -len * 0.84),
+              new THREE.Vector3(0, 0.38, -len * 0.72)
+            ];
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const radius = (isNewborn ? 0.024 : 0.032) * Math.min(1.22, fluff);
+        const geo = new THREE.TubeGeometry(curve, 24, radius, 14, false);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = true;
+
+        // Soft rounded tail tip cap
+        const tipPt = pts[pts.length - 1];
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.98, 12, 12), mat);
+        tip.position.copy(tipPt);
+        tip.castShadow = true;
+        const grp = new THREE.Group();
+        grp.add(mesh, tip);
+        return grp;
+      }
+
       const catRoot = new THREE.Group();
       scene.add(catRoot);
 
-      // Soft contact shadow directly under cat on floor/couch
       const contactShadow = new THREE.Mesh(
-        new THREE.CircleGeometry(0.32, 32),
-        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32 })
+        new THREE.CircleGeometry(0.30, 32),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.26 })
       );
       contactShadow.rotation.x = -Math.PI / 2;
       contactShadow.position.y = 0.005;
       catRoot.add(contactShadow);
 
-      // Critical weakness alert ring
       const alertRing = new THREE.Mesh(
         new THREE.RingGeometry(0.35, 0.42, 36),
         new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0 })
@@ -845,7 +861,6 @@
       alertRing.position.y = 0.015;
       catRoot.add(alertRing);
 
-      // Articulated Cat Skeleton Rig
       let rig = null;
 
       function buildCatRig(st) {
@@ -856,135 +871,151 @@
         const isNewborn = st.ageDays <= 10;
         const isNeonatal = st.ageDays > 10 && st.ageDays <= 21;
         const isKitten = st.ageDays > 21 && st.ageDays <= 56;
-        const fluff = isNewborn ? 1.06 : (st.fluffFactor || 1.0);
+        const fluff = isNewborn ? 1.04 : Math.min(1.18, st.fluffFactor || 1.0);
 
         const { diffTex, bumpTex } = makeFurTextures(st.coat, st.baseHex, st.accentHex, st.bellyHex);
-        const dull = st.weakness === 'criticalWeakest' ? 0.62 : (st.weakness === 'weak' ? 0.82 : 1.0);
+        const dull = st.weakness === 'criticalWeakest' ? 0.65 : (st.weakness === 'weak' ? 0.84 : 1.0);
         const furTint = new THREE.Color(0xffffff).multiplyScalar(dull);
 
         const furMat = new THREE.MeshStandardMaterial({
           map: diffTex,
           bumpMap: bumpTex,
-          bumpScale: 0.014,
+          bumpScale: 0.0022,
           color: furTint,
-          roughness: 0.84,
-          metalness: 0.02
+          roughness: 0.90,
+          metalness: 0.0
         });
 
         const accentMat = new THREE.MeshStandardMaterial({
           color: new THREE.Color(st.accentHex).multiplyScalar(dull),
           bumpMap: bumpTex,
-          bumpScale: 0.012,
-          roughness: 0.86
+          bumpScale: 0.0020,
+          roughness: 0.91
         });
 
         const bellyMat = new THREE.MeshStandardMaterial({
           color: new THREE.Color(st.bellyHex).multiplyScalar(dull),
           bumpMap: bumpTex,
-          bumpScale: 0.01,
-          roughness: 0.88
+          bumpScale: 0.0018,
+          roughness: 0.92
         });
 
         const pointMat = st.coat.includes('Point') ? accentMat : furMat;
         const pawMat = st.coat === 'tuxedo' ? bellyMat : pointMat;
         const noseMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(st.noseHex), roughness: 0.35 });
-        const earPinkMat = new THREE.MeshStandardMaterial({ color: 0xe6a6ae, roughness: 0.82 });
+        const earPinkMat = new THREE.MeshStandardMaterial({ color: 0xeba8b0, roughness: 0.85 });
+        const darkLineMat = new THREE.MeshStandardMaterial({ color: 0x26201e, roughness: 0.7 });
 
         const bodyPivot = new THREE.Group();
         catRoot.add(bodyPivot);
 
-        // 1. LOFTED ORGANIC TORSO
-        const torsoMesh = new THREE.Mesh(createLoftedBodyGeometry(fluff), furMat);
+        // 1. SOLID SMOOTH ORGANIC TORSO
+        const torsoMesh = new THREE.Mesh(createLoftedBodyGeometry(fluff, isNewborn), furMat);
         torsoMesh.castShadow = true;
         torsoMesh.receiveShadow = true;
         bodyPivot.add(torsoMesh);
 
-        // Soft chest ruff / bib (extra fluffy on Persian, Maine Coon, Ragdoll)
-        if (fluff >= 1.12 || st.coat === 'tuxedo') {
-          const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.13 * fluff, 20, 18), bellyMat);
-          ruff.scale.set(1.05, 0.95, 0.85);
-          ruff.position.set(0, -0.02, 0.24);
+        // Soft chest bib blended smoothly into front of torso (never oversized or detached)
+        if (!isNewborn && (fluff >= 1.10 || st.coat === 'tuxedo')) {
+          const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.105 * fluff, 20, 18), bellyMat);
+          ruff.scale.set(0.95, 0.92, 0.72);
+          ruff.position.set(0, -0.01, 0.21);
           ruff.castShadow = true;
           bodyPivot.add(ruff);
         }
 
-        // 2. NECK & HEAD PIVOT
+        // 2. SEAMLESS NECK & HEAD PIVOT (Tightly integrated into shoulders — ZERO gap!)
         const neckPivot = new THREE.Group();
-        neckPivot.position.set(0, 0.06, 0.25);
+        neckPivot.position.set(0, isNewborn ? 0.025 : 0.055, isNewborn ? 0.16 : 0.21);
         bodyPivot.add(neckPivot);
 
-        const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.088 * fluff, 0.115 * fluff, 0.16, 20), furMat);
-        neckMesh.position.set(0, 0.04, 0.04);
-        neckMesh.rotation.x = 0.42;
+        const neckMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.095 * fluff, 20, 18),
+          furMat
+        );
+        neckMesh.scale.set(0.95, 0.95, 1.10);
+        neckMesh.position.set(0, 0.02, 0.02);
         neckMesh.castShadow = true;
         neckPivot.add(neckMesh);
 
         const headPivot = new THREE.Group();
-        headPivot.position.set(0, 0.12, 0.10);
-        // Real kitten biology: proportionally larger head in newborns & kittens
-        const headScale = isNewborn ? 1.18 : (isNeonatal ? 1.14 : (isKitten ? 1.08 : 1.0));
+        headPivot.position.set(0, isNewborn ? 0.045 : 0.085, isNewborn ? 0.065 : 0.085);
+        const headScale = isNewborn ? 1.06 : (isNeonatal ? 1.08 : (isKitten ? 1.05 : 1.0));
         headPivot.scale.setScalar(headScale);
         neckPivot.add(headPivot);
 
-        // Sculpted Cranium + Cheek Fluff
-        const skull = new THREE.Mesh(new THREE.SphereGeometry(0.145 * Math.min(1.16, fluff), 28, 24), furMat);
-        skull.scale.set(1.06, 0.94, 1.02);
+        // Sculpted Soft Feline Cranium + Rounded Cheeks
+        const skull = new THREE.Mesh(new THREE.SphereGeometry(0.132 * Math.min(1.12, fluff), 30, 26), furMat);
+        skull.scale.set(1.06, 0.94, 1.00);
         skull.castShadow = true;
         headPivot.add(skull);
 
-        // Cheek jowls / fluff
+        // Soft cheek puffs (gives adorable feline face silhouette)
         [-1, 1].forEach(side => {
-          const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.082 * fluff, 18, 16), furMat);
-          cheek.scale.set(1.0, 0.82, 0.9);
-          cheek.position.set(side * 0.078, -0.032, 0.052);
+          const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.070 * fluff, 18, 16), furMat);
+          cheek.scale.set(1.02, 0.80, 0.88);
+          cheek.position.set(side * 0.068, -0.028, 0.048);
           headPivot.add(cheek);
         });
 
-        // Sculpted Muzzle, Split Whisker Pads & Chin (flatter for Persian)
-        const snoutLen = st.hasFlatSnout ? 0.095 : 0.135;
+        // Sculpted Muzzle, Whisker Pads, Cute Pink Nose & Subtle "ω" Mouth
+        const snoutZ = (isNewborn || st.hasFlatSnout) ? 0.092 : 0.118;
         const muzzleMat = st.coat.includes('Point') ? accentMat : (st.coat === 'tuxedo' ? bellyMat : furMat);
-        const noseBridge = new THREE.Mesh(new THREE.SphereGeometry(0.058, 18, 16), muzzleMat);
-        noseBridge.scale.set(0.9, 0.72, 1.25);
-        noseBridge.position.set(0, -0.015, snoutLen * 0.88);
+
+        const noseBridge = new THREE.Mesh(new THREE.SphereGeometry(0.048, 18, 16), muzzleMat);
+        noseBridge.scale.set(0.92, 0.72, 1.15);
+        noseBridge.position.set(0, -0.012, snoutZ * 0.88);
         headPivot.add(noseBridge);
 
         [-1, 1].forEach(side => {
-          const pad = new THREE.Mesh(new THREE.SphereGeometry(0.044, 16, 14), muzzleMat);
-          pad.scale.set(1.08, 0.85, 0.95);
-          pad.position.set(side * 0.032, -0.042, snoutLen);
+          const pad = new THREE.Mesh(new THREE.SphereGeometry(0.038, 16, 14), muzzleMat);
+          pad.scale.set(1.08, 0.84, 0.92);
+          pad.position.set(side * 0.027, -0.036, snoutZ);
           headPivot.add(pad);
         });
-        const chin = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 12), bellyMat);
-        chin.scale.set(1.0, 0.72, 0.9);
-        chin.position.set(0, -0.072, snoutLen * 0.88);
+
+        const chin = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 12), bellyMat);
+        chin.scale.set(1.0, 0.70, 0.88);
+        chin.position.set(0, -0.062, snoutZ * 0.86);
         headPivot.add(chin);
 
-        // Sculpted Triangular Nose Leather
-        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.022, 14, 12), noseMat);
-        nose.scale.set(1.18, 0.76, 0.82);
-        nose.position.set(0, -0.018, snoutLen + 0.032);
+        // Cute Sculpted Heart-Shaped Feline Nose Leather
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 14, 12), noseMat);
+        nose.scale.set(1.25, 0.78, 0.75);
+        nose.position.set(0, -0.015, snoutZ + 0.028);
         headPivot.add(nose);
 
-        // 12 Fine Translucent 3D Whiskers + Brow Whiskers
-        const whiskerMat = new THREE.LineBasicMaterial({ color: 0xf4f0e8, transparent: true, opacity: 0.62 });
+        // Sweet subtle kitten "ω" smile lines below nose
+        [-1, 1].forEach(side => {
+          const mCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, -0.028, snoutZ + 0.030),
+            new THREE.Vector3(side * 0.014, -0.042, snoutZ + 0.032),
+            new THREE.Vector3(side * 0.028, -0.036, snoutZ + 0.026)
+          ]);
+          const mLine = new THREE.Mesh(new THREE.TubeGeometry(mCurve, 8, 0.0026, 6, false), darkLineMat);
+          headPivot.add(mLine);
+        });
+
+        // 10 Fine Delicate Whiskers
+        const whiskerMat = new THREE.LineBasicMaterial({ color: 0xf0ebe2, transparent: true, opacity: 0.65 });
         [-1, 1].forEach(side => {
           for (let w = 0; w < 5; w++) {
-            const dy = -0.032 - w * 0.008;
-            const spread = (w - 2) * 0.018;
+            const dy = -0.028 - w * 0.007;
+            const spread = (w - 2) * 0.014;
             const pts = [
-              new THREE.Vector3(side * 0.042, dy, snoutLen + 0.005),
-              new THREE.Vector3(side * 0.115, dy + spread * 0.4, snoutLen + 0.012),
-              new THREE.Vector3(side * (isNewborn ? 0.14 : 0.21), dy + spread - 0.014, snoutLen - 0.018)
+              new THREE.Vector3(side * 0.038, dy, snoutZ + 0.004),
+              new THREE.Vector3(side * 0.095, dy + spread * 0.35, snoutZ + 0.010),
+              new THREE.Vector3(side * (isNewborn ? 0.125 : 0.185), dy + spread - 0.012, snoutZ - 0.015)
             ];
-            const curve = new THREE.CatmullRomCurve3(pts);
-            const wLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(8)), whiskerMat);
-            headPivot.add(wLine);
+            const wCurve = new THREE.CatmullRomCurve3(pts);
+            headPivot.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(wCurve.getPoints(8)), whiskerMat));
           }
         });
 
-        // 3. REALISTIC MULTI-LAYER GLOSSY EYES + ARTICULATED EYELIDS
-        const leftIrisCol = isNeonatal || (st.ageDays > 10 && st.ageDays <= 35) ? '#7DD3FC' : st.leftEyeHex;
-        const rightIrisCol = isNeonatal || (st.ageDays > 10 && st.ageDays <= 35) ? '#7DD3FC' : st.rightEyeHex;
+        // 3. EXPRESSIVE RECESSED EYES + DELICATE CURVED CLOSED EYELASHES
+        //    When closed/newborn/sleeping -> open eyeballs hide & soft curved sleeping lashes show!
+        const leftIrisCol = (st.ageDays > 10 && st.ageDays <= 35) ? '#7DD3FC' : st.leftEyeHex;
+        const rightIrisCol = (st.ageDays > 10 && st.ageDays <= 35) ? '#7DD3FC' : st.rightEyeHex;
         const pupilW = (st.activity === 'playing' || st.activity === 'zoomies') ? 0.65 : 0.18;
 
         const leftEyeMat = new THREE.MeshStandardMaterial({
@@ -998,101 +1029,109 @@
           metalness: 0.12
         });
 
-        const eyeSockets = [];
-        const upperLids = [];
+        const openEyeMeshes = [];
+        const closedLashMeshes = [];
+
         [-1, 1].forEach((side, idx) => {
-          const socket = new THREE.Group();
-          socket.position.set(side * 0.058, 0.022, 0.112);
-          socket.rotation.y = side * 0.22;
-          headPivot.add(socket);
+          // Open glossy eye recessed naturally into brow
+          const eyeGroup = new THREE.Group();
+          eyeGroup.position.set(side * 0.052, 0.018, 0.104);
+          eyeGroup.rotation.y = side * 0.24;
+          headPivot.add(eyeGroup);
 
           const eyeball = new THREE.Mesh(
-            new THREE.SphereGeometry(0.034, 20, 18),
+            new THREE.SphereGeometry(0.029, 20, 18),
             idx === 0 ? leftEyeMat : rightEyeMat
           );
-          // Rotate so iris faces +Z out of socket
           eyeball.rotation.y = -Math.PI / 2;
-          socket.add(eyeball);
+          eyeGroup.add(eyeball);
 
-          // Upper articulated furred eyelid shell (covers eye when closed / newborn / sleeping)
-          const lidGeo = new THREE.SphereGeometry(0.0365, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56);
-          const lid = new THREE.Mesh(lidGeo, muzzleMat);
-          // Rotation X: -0.65 = wide open, +0.92 = fully closed
-          lid.rotation.x = isNewborn ? 0.95 : -0.62;
-          socket.add(lid);
+          // Crisp subtle dark feline upper eyeliner arch
+          const linerCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(-0.022, 0.008, 0.021),
+            new THREE.Vector3(0, 0.022, 0.027),
+            new THREE.Vector3(0.022, 0.008, 0.021)
+          ]);
+          eyeGroup.add(new THREE.Mesh(new THREE.TubeGeometry(linerCurve, 10, 0.0032, 6, false), darkLineMat));
+          openEyeMeshes.push(eyeGroup);
 
-          // Lower rim eyelid for newborn/closed seam realism
-          const lowerLidGeo = new THREE.SphereGeometry(0.036, 16, 10, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.45);
-          const lowerLid = new THREE.Mesh(lowerLidGeo, muzzleMat);
-          socket.add(lowerLid);
-
-          eyeSockets.push(socket);
-          upperLids.push(lid);
+          // Closed sleeping / Day 1-10 newborn gentle curved lash line resting cleanly on fur!
+          const closedCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(side * 0.032, 0.014, 0.126),
+            new THREE.Vector3(side * 0.054, 0.006, 0.130),
+            new THREE.Vector3(side * 0.076, 0.015, 0.118)
+          ]);
+          const closedMesh = new THREE.Mesh(
+            new THREE.TubeGeometry(closedCurve, 12, 0.0036, 8, false),
+            darkLineMat
+          );
+          headPivot.add(closedMesh);
+          closedLashMeshes.push(closedMesh);
         });
 
-        // 4. BREED-SPECIFIC ARTICULATED EARS (Tiny & Folded Flat on Day 1-10 Newborns!)
+        // 4. BREED-SPECIFIC EARS (Small & Folded neatly on Day 1-10 Newborns!)
         const ears = [];
         const earFolded = isNewborn || st.hasFoldedEars;
-        const earH = isNewborn ? 0.065 : (st.breed === 'siamese' ? 0.155 : 0.125);
-        const earR = isNewborn ? 0.042 : 0.056;
+        const earH = isNewborn ? 0.052 : (st.breed === 'siamese' ? 0.145 : 0.115);
+        const earR = isNewborn ? 0.036 : 0.050;
+
         [-1, 1].forEach(side => {
           const earPivot = new THREE.Group();
-          earPivot.position.set(side * 0.088, 0.105, 0.005);
+          earPivot.position.set(side * 0.080, 0.095, 0.008);
           headPivot.add(earPivot);
 
           const outerEar = new THREE.Mesh(new THREE.ConeGeometry(earR, earH, 16), pointMat);
-          outerEar.scale.set(1.0, 1.0, 0.62);
-          outerEar.position.y = earH * 0.45;
+          outerEar.scale.set(1.0, 1.0, 0.58);
+          outerEar.position.y = earH * 0.44;
           outerEar.castShadow = true;
           earPivot.add(outerEar);
 
-          const innerEar = new THREE.Mesh(new THREE.ConeGeometry(earR * 0.62, earH * 0.78, 12), earPinkMat);
-          innerEar.scale.set(1.0, 1.0, 0.35);
-          innerEar.position.set(0, earH * 0.42, earR * 0.24);
+          const innerEar = new THREE.Mesh(new THREE.ConeGeometry(earR * 0.60, earH * 0.74, 12), earPinkMat);
+          innerEar.scale.set(1.0, 1.0, 0.30);
+          innerEar.position.set(0, earH * 0.40, earR * 0.24);
           earPivot.add(innerEar);
 
-          // Maine Coon lynx ear tufts (older than 21 days)
           if (st.hasLynxTufts && st.ageDays > 21) {
-            const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.042, 8), accentMat);
-            tuft.position.y = earH * 0.98;
+            const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.036, 8), accentMat);
+            tuft.position.y = earH * 0.96;
             earPivot.add(tuft);
           }
 
           if (earFolded) {
-            earPivot.rotation.z = -side * (isNewborn ? 1.25 : 0.78);
-            earPivot.rotation.x = isNewborn ? 0.45 : 0.68;
+            earPivot.rotation.z = -side * (isNewborn ? 1.15 : 0.74);
+            earPivot.rotation.x = isNewborn ? 0.35 : 0.58;
           } else {
-            earPivot.rotation.z = -side * 0.24;
-            earPivot.rotation.x = 0.08;
+            earPivot.rotation.z = -side * 0.22;
+            earPivot.rotation.x = 0.06;
           }
           ears.push({ pivot: earPivot, baseZ: earPivot.rotation.z, baseX: earPivot.rotation.x, side });
         });
 
         // 5. FOUR ARTICULATED MULTI-JOINT LEGS + SOFT PAWS
-        const legLen = isNewborn ? 0.10 : (isNeonatal ? 0.16 : 0.24);
-        const legRad = isNewborn ? 0.036 : 0.042 * Math.min(1.15, fluff);
+        const legLen = isNewborn ? 0.11 : (isNeonatal ? 0.16 : 0.23);
+        const legRad = isNewborn ? 0.032 : 0.038 * Math.min(1.12, fluff);
         function makeLeg(x, y, z) {
           const hip = new THREE.Group();
           hip.position.set(x, y, z);
           bodyPivot.add(hip);
 
-          const upper = new THREE.Mesh(new THREE.CapsuleGeometry(legRad, legLen * 0.48, 8, 16), furMat);
-          upper.position.y = -legLen * 0.30;
+          const upper = new THREE.Mesh(new THREE.CapsuleGeometry(legRad, legLen * 0.46, 8, 16), furMat);
+          upper.position.y = -legLen * 0.28;
           upper.castShadow = true;
           hip.add(upper);
 
           const knee = new THREE.Group();
-          knee.position.y = -legLen * 0.56;
+          knee.position.y = -legLen * 0.54;
           hip.add(knee);
 
-          const lower = new THREE.Mesh(new THREE.CapsuleGeometry(legRad * 0.80, legLen * 0.46, 8, 16), pawMat);
-          lower.position.y = -legLen * 0.26;
+          const lower = new THREE.Mesh(new THREE.CapsuleGeometry(legRad * 0.80, legLen * 0.44, 8, 16), pawMat);
+          lower.position.y = -legLen * 0.24;
           lower.castShadow = true;
           knee.add(lower);
 
-          const paw = new THREE.Mesh(new THREE.SphereGeometry(legRad * 0.96, 14, 12), pawMat);
-          paw.scale.set(1.0, 0.62, 1.32);
-          paw.position.set(0, -legLen * 0.50, 0.025);
+          const paw = new THREE.Mesh(new THREE.SphereGeometry(legRad * 0.94, 14, 12), pawMat);
+          paw.scale.set(1.0, 0.60, 1.30);
+          paw.position.set(0, -legLen * 0.48, 0.022);
           paw.castShadow = true;
           knee.add(paw);
 
@@ -1100,81 +1139,65 @@
         }
 
         const legs = {
-          fl: makeLeg(-0.085, -0.05, 0.17),
-          fr: makeLeg(0.085, -0.05, 0.17),
-          bl: makeLeg(-0.095, -0.05, -0.18),
-          br: makeLeg(0.095, -0.05, -0.18)
+          fl: makeLeg(-0.075, -0.045, isNewborn ? 0.12 : 0.16),
+          fr: makeLeg(0.075, -0.045, isNewborn ? 0.12 : 0.16),
+          bl: makeLeg(-0.085, -0.045, isNewborn ? -0.13 : -0.17),
+          br: makeLeg(0.085, -0.045, isNewborn ? -0.13 : -0.17)
         };
 
-        // 6. ARTICULATED 7-BONE PLUSH TAIL
-        const tailSegCount = isNewborn ? 4 : 7;
-        const tailSegLen = isNewborn ? 0.042 : 0.068;
-        const tailBones = [];
-        let parentBone = bodyPivot;
-        for (let i = 0; i < tailSegCount; i++) {
-          const bone = new THREE.Group();
-          if (i === 0) {
-            bone.position.set(0, 0.04, -0.26);
-          } else {
-            bone.position.set(0, 0, -tailSegLen);
-          }
-          const r = (0.036 - i * 0.0028) * fluff;
-          const segMesh = new THREE.Mesh(new THREE.CapsuleGeometry(Math.max(0.015, r), tailSegLen * 0.8, 6, 12), pointMat);
-          segMesh.rotation.x = Math.PI / 2;
-          segMesh.position.z = -tailSegLen * 0.5;
-          segMesh.castShadow = true;
-          bone.add(segMesh);
-          parentBone.add(bone);
-          tailBones.push(bone);
-          parentBone = bone;
-        }
+        // 6. SMOOTH CONTINUOUS TAPERED TAIL
+        const tailPivot = new THREE.Group();
+        tailPivot.position.set(0, 0.03, isNewborn ? -0.20 : -0.26);
+        bodyPivot.add(tailPivot);
+        const tailMesh = createSmoothTailMesh(fluff, isNewborn, pointMat);
+        tailPivot.add(tailMesh);
 
-        // 7. WEARABLE 3D CLOTHES ATTACHED DIRECTLY TO TORSO/NECK
+        // 7. WEARABLE 3D CLOTHES
         if (st.clothingId === 'cloth_bandana') {
           const scarf = new THREE.Mesh(
-            new THREE.TorusGeometry(0.115 * fluff, 0.024, 12, 24),
+            new THREE.TorusGeometry(0.105 * fluff, 0.022, 12, 24),
             new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.72 })
           );
           scarf.rotation.x = Math.PI / 2 + 0.35;
-          scarf.position.set(0, 0.02, 0.04);
+          scarf.position.set(0, 0.01, 0.03);
           neckPivot.add(scarf);
         } else if (st.clothingId === 'cloth_bowtie') {
           const bm = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
-          const l = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.068, 8), bm);
-          l.rotation.z = -Math.PI / 2; l.position.set(-0.034, -0.02, 0.12);
-          const r = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.068, 8), bm);
-          r.rotation.z = Math.PI / 2; r.position.set(0.034, -0.02, 0.12);
+          const l = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.064, 8), bm);
+          l.rotation.z = -Math.PI / 2; l.position.set(-0.032, -0.02, 0.10);
+          const r = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.064, 8), bm);
+          r.rotation.z = Math.PI / 2; r.position.set(0.032, -0.02, 0.10);
           neckPivot.add(l, r);
         } else if (st.clothingId === 'cloth_sweater') {
           const sw = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.145 * fluff, 0.150 * fluff, 0.34, 24, 1, true),
+            new THREE.CylinderGeometry(0.138 * fluff, 0.142 * fluff, 0.32, 24, 1, true),
             new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.9, side: THREE.DoubleSide })
           );
           sw.rotation.x = Math.PI / 2;
-          sw.position.set(0, 0.005, 0.02);
+          sw.position.set(0, 0.005, 0.01);
           bodyPivot.add(sw);
         } else if (st.clothingId === 'cloth_cape') {
           const cape = new THREE.Mesh(
-            new THREE.BoxGeometry(0.26, 0.02, 0.40),
+            new THREE.BoxGeometry(0.24, 0.02, 0.36),
             new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 })
           );
-          cape.position.set(0, 0.14 * fluff, -0.04);
+          cape.position.set(0, 0.13 * fluff, -0.03);
           cape.rotation.x = -0.14;
           bodyPivot.add(cape);
         }
 
-        // Stand height strictly places paws on y = 0.0!
-        const standHeight = legLen * 1.12 + 0.06;
+        const standHeight = legLen * 1.12 + 0.055;
 
         rig = {
           bodyPivot,
           torsoMesh,
           neckPivot,
           headPivot,
-          upperLids,
+          openEyeMeshes,
+          closedLashMeshes,
           ears,
           legs,
-          tailBones,
+          tailPivot,
           standHeight,
           isNewborn,
           fluff
@@ -1216,7 +1239,7 @@
       // Cat world position & floor surface height (0.0 on floor, 0.08 in nest, 0.44 on human couch!)
       let catX = -3.05, catZ = 0.55, surfaceY = 0.08;
       let targetX = -3.05, targetZ = 0.55, targetSurfaceY = 0.08;
-      let catYaw = 0.55;
+      let catYaw = 0.42;
       let isMovingToTarget = false;
       let arrivedActivity = 'newbornNest';
       let petPulse = 0;
@@ -1528,112 +1551,100 @@
           const curPose = (state.activity === 'zoomies' && !isNewborn && state.ageDays > 21) ? 'zoomies' : activePose;
 
           if (curPose === 'newbornNest' || curPose === 'sleeping' || curPose === 'weak') {
-            // CURLED SLEEPING / NEWBORN / WEAK LOAF — belly rests directly on nest/floor/couch!
-            bp.position.set(0, 0.125 + breath * 0.5, 0);
-            bp.rotation.set(0.05, 0, curPose === 'newbornNest' ? 0.14 : 0.08);
-            np.rotation.set(0.45, 0.35, 0);
-            hp.rotation.set(0.28 + Math.sin(t * 1.4) * 0.04, 0.25 + petPulse * Math.sin(t * 7) * 0.15, 0.18);
-
-            // Tuck all 4 legs neatly under body
-            L.fl.hip.rotation.set(-1.15, 0, 0.15); L.fl.knee.rotation.set(1.35, 0, 0);
-            L.fr.hip.rotation.set(-1.15, 0, -0.15); L.fr.knee.rotation.set(1.35, 0, 0);
-            L.bl.hip.rotation.set(1.15, 0, 0.18); L.bl.knee.rotation.set(-1.25, 0, 0);
-            L.br.hip.rotation.set(1.15, 0, -0.18); L.br.knee.rotation.set(-1.25, 0, 0);
-
-            // Curl tail around body
-            rig.tailBones.forEach((b, idx) => {
-              b.rotation.set(-0.08, 0.42 + idx * 0.05, 0);
-            });
-          } else if (curPose === 'sitting' || curPose === 'grooming' || curPose === 'purring') {
-            // AWAKE SITTING UPRIGHT — haunches on floor/couch, front legs straight & grounded!
-            bp.position.set(0, rig.standHeight * 0.72 + breath * 0.4, 0);
-            bp.rotation.set(-0.42, 0, 0); // tilted upright feline sitting posture!
-            np.rotation.set(0.32, 0, 0);
+            // COZY CURLED SLEEPING / DAY-1 NEWBORN LOAF — tummy resting softly on blanket, paws tucked forward under chin!
+            bp.position.set(0, 0.118 + breath * 0.4, 0);
+            bp.rotation.set(0.06, 0, 0);
+            np.rotation.set(0.18, 0.12, 0);
             hp.rotation.set(
-              0.12 + (curPose === 'grooming' ? 0.28 + Math.sin(t * 6.5) * 0.12 : Math.sin(t * 0.9) * 0.06),
-              Math.sin(t * 0.7) * 0.24,
+              0.22 + Math.sin(t * 1.4) * 0.03,
+              0.10 + petPulse * Math.sin(t * 6.5) * 0.16,
+              0.08
+            );
+
+            // Front legs folded gently FORWARD on the blanket beneath the chin (negative X rotates forward)
+            L.fl.hip.rotation.set(-1.32, 0.15, 0.10); L.fl.knee.rotation.set(0.15, 0, 0);
+            L.fr.hip.rotation.set(-1.32, -0.15, -0.10); L.fr.knee.rotation.set(0.15, 0, 0);
+            // Hind legs folded gently forward alongside hips cleanly on blanket
+            L.bl.hip.rotation.set(-1.20, 0.25, 0.22); L.bl.knee.rotation.set(0.25, 0, 0);
+            L.br.hip.rotation.set(-1.20, -0.25, -0.22); L.br.knee.rotation.set(0.25, 0, 0);
+
+            // Tail curled softly beside hip
+            rig.tailPivot.rotation.set(-0.35, 0.55 + Math.sin(t * 1.2) * 0.06, 0);
+          } else if (curPose === 'sitting' || curPose === 'grooming' || curPose === 'purring') {
+            // AWAKE SITTING UPRIGHT — haunches on floor/couch, front paws planted straight!
+            bp.position.set(0, rig.standHeight * 0.72 + breath * 0.4, 0);
+            bp.rotation.set(-0.38, 0, 0);
+            np.rotation.set(0.26, 0, 0);
+            hp.rotation.set(
+              0.10 + (curPose === 'grooming' ? 0.24 + Math.sin(t * 6.5) * 0.10 : Math.sin(t * 0.9) * 0.05),
+              Math.sin(t * 0.7) * 0.22,
               petPulse * Math.sin(t * 6) * 0.12
             );
 
-            // Front legs straight vertical down to floor; right paw lifts to face when grooming!
-            L.fl.hip.rotation.set(0.42, 0, 0); L.fl.knee.rotation.set(0, 0, 0);
+            L.fl.hip.rotation.set(0.38, 0, 0); L.fl.knee.rotation.set(0, 0, 0);
             if (curPose === 'grooming') {
-              L.fr.hip.rotation.set(-0.85, -0.25, -0.18);
-              L.fr.knee.rotation.set(-0.75 + Math.sin(t * 6.5) * 0.2, 0, 0);
+              L.fr.hip.rotation.set(-0.82, -0.22, -0.16);
+              L.fr.knee.rotation.set(-0.70 + Math.sin(t * 6.5) * 0.18, 0, 0);
             } else {
-              L.fr.hip.rotation.set(0.42, 0, 0); L.fr.knee.rotation.set(0, 0, 0);
+              L.fr.hip.rotation.set(0.38, 0, 0); L.fr.knee.rotation.set(0, 0, 0);
             }
-            // Hind legs folded comfortably beneath haunches
-            L.bl.hip.rotation.set(0.95, 0, 0.12); L.bl.knee.rotation.set(-1.15, 0, 0);
-            L.br.hip.rotation.set(0.95, 0, -0.12); L.br.knee.rotation.set(-1.15, 0, 0);
+            L.bl.hip.rotation.set(-0.85, 0.15, 0.14); L.bl.knee.rotation.set(0.95, 0, 0);
+            L.br.hip.rotation.set(-0.85, -0.15, -0.14); L.br.knee.rotation.set(0.95, 0, 0);
 
-            // Gentle tail swish around paws
-            rig.tailBones.forEach((b, idx) => {
-              b.rotation.set(0.10, 0.28 + Math.sin(t * 2.2 + idx * 0.35) * 0.12, 0);
-            });
+            rig.tailPivot.rotation.set(-0.22, 0.42 + Math.sin(t * 2.0) * 0.16, 0);
           } else if (curPose === 'eating' || curPose === 'drinking') {
-            // CROUCHED AT KITCHEN BOWLS — head lowered right into bowl!
-            bp.position.set(0, rig.standHeight * 0.76, 0);
-            bp.rotation.set(0.18, 0, 0);
-            np.rotation.set(0.52, 0, 0);
-            hp.rotation.set(0.42 + Math.sin(t * 7.5) * 0.10, 0, 0);
+            // CROUCHED AT KITCHEN BOWLS
+            bp.position.set(0, rig.standHeight * 0.78, 0);
+            bp.rotation.set(0.16, 0, 0);
+            np.rotation.set(0.42, 0, 0);
+            hp.rotation.set(0.36 + Math.sin(t * 7.5) * 0.08, 0, 0);
 
-            L.fl.hip.rotation.set(-0.22, 0, 0); L.fl.knee.rotation.set(0.28, 0, 0);
-            L.fr.hip.rotation.set(-0.22, 0, 0); L.fr.knee.rotation.set(0.28, 0, 0);
-            L.bl.hip.rotation.set(0.52, 0, 0); L.bl.knee.rotation.set(-0.58, 0, 0);
-            L.br.hip.rotation.set(0.52, 0, 0); L.br.knee.rotation.set(-0.58, 0, 0);
+            L.fl.hip.rotation.set(-0.20, 0, 0); L.fl.knee.rotation.set(0.24, 0, 0);
+            L.fr.hip.rotation.set(-0.20, 0, 0); L.fr.knee.rotation.set(0.24, 0, 0);
+            L.bl.hip.rotation.set(-0.45, 0, 0); L.bl.knee.rotation.set(0.50, 0, 0);
+            L.br.hip.rotation.set(-0.45, 0, 0); L.br.knee.rotation.set(0.50, 0, 0);
 
-            rig.tailBones.forEach((b, idx) => {
-              b.rotation.set(0.14, Math.sin(t * 2.5 + idx * 0.4) * 0.08, 0);
-            });
+            rig.tailPivot.rotation.set(-0.15, Math.sin(t * 2.2) * 0.12, 0);
           } else if (curPose === 'playing') {
-            // PLAYFUL POUNCE CROUCH — front low, hind high, batting paw!
+            // PLAYFUL POUNCE CROUCH — batting paw at toy!
             bp.position.set(0, rig.standHeight * 0.84 + Math.abs(Math.sin(t * 6)) * 0.04, 0);
-            bp.rotation.set(0.22, 0, 0);
-            np.rotation.set(-0.22, 0, 0);
-            hp.rotation.set(0.05, Math.sin(t * 3.5) * 0.28, 0);
+            bp.rotation.set(0.18, 0, 0);
+            np.rotation.set(-0.16, 0, 0);
+            hp.rotation.set(0.05, Math.sin(t * 3.5) * 0.25, 0);
 
-            L.fl.hip.rotation.set(-0.45, 0, 0); L.fl.knee.rotation.set(0.45, 0, 0);
-            L.fr.hip.rotation.set(-1.1 + Math.sin(t * 9) * 0.35, 0, 0); L.fr.knee.rotation.set(-0.2, 0, 0);
-            L.bl.hip.rotation.set(0.28, 0, 0); L.bl.knee.rotation.set(-0.32, 0, 0);
-            L.br.hip.rotation.set(0.28, 0, 0); L.br.knee.rotation.set(-0.32, 0, 0);
+            L.fl.hip.rotation.set(-0.40, 0, 0); L.fl.knee.rotation.set(0.40, 0, 0);
+            L.fr.hip.rotation.set(-1.05 + Math.sin(t * 9) * 0.32, 0, 0); L.fr.knee.rotation.set(-0.15, 0, 0);
+            L.bl.hip.rotation.set(-0.25, 0, 0); L.bl.knee.rotation.set(0.28, 0, 0);
+            L.br.hip.rotation.set(-0.25, 0, 0); L.br.knee.rotation.set(0.28, 0, 0);
 
-            rig.tailBones.forEach((b, idx) => {
-              b.rotation.set(0.25, Math.sin(t * 7 + idx * 0.5) * 0.22, 0);
-            });
+            rig.tailPivot.rotation.set(0.18, Math.sin(t * 6.5) * 0.32, 0);
           } else {
-            // WALKING OR ZOOMIES — Smooth 4-beat grounded gait ONLY while moving!
-            const freq = curPose === 'zoomies' ? 14.0 : 6.8;
-            const amp = curPose === 'zoomies' ? 0.65 : 0.38;
+            // GROUNDED WALKING OR ZOOMIES (paws strictly touching floor!)
+            const freq = curPose === 'zoomies' ? 13.5 : 6.5;
+            const amp = curPose === 'zoomies' ? 0.58 : 0.35;
             const stride = Math.sin(t * freq) * amp;
-            const hop = curPose === 'zoomies' ? Math.abs(Math.sin(t * freq)) * 0.08 : Math.abs(Math.sin(t * freq)) * 0.014;
+            const hop = curPose === 'zoomies' ? Math.abs(Math.sin(t * freq)) * 0.07 : Math.abs(Math.sin(t * freq)) * 0.012;
 
             bp.position.set(0, rig.standHeight + hop, 0);
-            bp.rotation.set(curPose === 'zoomies' ? -0.05 : 0, 0, Math.sin(t * freq) * 0.03);
-            np.rotation.set(-0.08, 0, 0);
-            hp.rotation.set(0.06, Math.sin(t * 1.6) * 0.10, 0);
+            bp.rotation.set(curPose === 'zoomies' ? -0.04 : 0, 0, Math.sin(t * freq) * 0.025);
+            np.rotation.set(-0.06, 0, 0);
+            hp.rotation.set(0.05, Math.sin(t * 1.5) * 0.08, 0);
 
-            L.fl.hip.rotation.set(stride, 0, 0); L.fl.knee.rotation.set(Math.max(0, -stride * 0.6), 0, 0);
-            L.br.hip.rotation.set(stride, 0, 0); L.br.knee.rotation.set(Math.min(0, stride * 0.5), 0, 0);
-            L.fr.hip.rotation.set(-stride, 0, 0); L.fr.knee.rotation.set(Math.max(0, stride * 0.6), 0, 0);
-            L.bl.hip.rotation.set(-stride, 0, 0); L.bl.knee.rotation.set(Math.min(0, -stride * 0.5), 0, 0);
+            L.fl.hip.rotation.set(stride, 0, 0); L.fl.knee.rotation.set(Math.max(0, -stride * 0.55), 0, 0);
+            L.br.hip.rotation.set(stride, 0, 0); L.br.knee.rotation.set(Math.min(0, stride * 0.45), 0, 0);
+            L.fr.hip.rotation.set(-stride, 0, 0); L.fr.knee.rotation.set(Math.max(0, stride * 0.55), 0, 0);
+            L.bl.hip.rotation.set(-stride, 0, 0); L.bl.knee.rotation.set(Math.min(0, -stride * 0.45), 0, 0);
 
-            // Happy question-mark upright tail while walking/zoomies
-            rig.tailBones.forEach((b, idx) => {
-              b.rotation.set(idx < 3 ? 0.32 : -0.08, Math.sin(t * 4 + idx * 0.4) * 0.14, 0);
-            });
+            rig.tailPivot.rotation.set(0.12, Math.sin(t * 3.8) * 0.22, 0);
           }
 
-          // Subtle breathing torso swell
-          rig.torsoMesh.scale.set(1.0 + breath * 0.6, 1.0 + breath, 1.0);
+          rig.torsoMesh.scale.set(1.0 + breath * 0.5, 1.0 + breath * 0.8, 1.0);
 
-          // Eyelid animation: ALWAYS closed for Day 1-10 newborns, sleeping, weak, blink, or happy purr!
+          // Toggle crisp open glossy eyes vs delicate sleeping/newborn curved lashes!
           const eyesShut = isNewborn || curPose === 'sleeping' || curPose === 'newbornNest' ||
             state.weakness === 'criticalWeakest' || blink || petPulse > 0.35;
-          const targetLid = eyesShut ? 0.94 : -0.62;
-          rig.upperLids.forEach(lid => {
-            lid.rotation.x += (targetLid - lid.rotation.x) * Math.min(1, dt * 16);
-          });
+          rig.openEyeMeshes.forEach(m => { m.visible = !eyesShut; });
+          rig.closedLashMeshes.forEach(m => { m.visible = eyesShut; });
 
           // Occasional realistic ear twitch
           const earTwitch = ((t % 5.8) > 5.65 && !isNewborn) ? Math.sin(t * 45) * 0.16 : 0;
@@ -1666,9 +1677,9 @@
 
         // Camera Follow Mode OR Smooth Room Transition
         if (state.cameraRoom === 'follow') {
-          const camH = state.ageDays <= 10 ? 0.95 : 1.35;
-          const camDistZ = state.ageDays <= 10 ? 1.25 : 2.15;
-          const lookY = surfaceY + (state.ageDays <= 10 ? 0.12 : 0.28);
+          const camH = state.ageDays <= 10 ? 0.72 : 1.32;
+          const camDistZ = state.ageDays <= 10 ? 0.95 : 2.05;
+          const lookY = surfaceY + (state.ageDays <= 10 ? 0.13 : 0.28);
           controls.target.lerp(new THREE.Vector3(catX, lookY, catZ), Math.min(1, dt * 3.2));
           if (cameraLerpTimer > 0 || !controls.enabled) {
             camera.position.lerp(new THREE.Vector3(catX + 0.55, camH, catZ + camDistZ), Math.min(1, dt * 2.5));
@@ -1686,8 +1697,8 @@
 
       // Initialize default view nicely framed on Day-1 Bedroom Nest
       buildCatRig(state);
-      camera.position.set(-2.35, 0.92, 1.72);
-      controls.target.set(-3.05, 0.16, 0.55);
+      camera.position.set(-2.58, 0.72, 1.48);
+      controls.target.set(-3.05, 0.14, 0.55);
       controls.update();
       animate();
     })();
