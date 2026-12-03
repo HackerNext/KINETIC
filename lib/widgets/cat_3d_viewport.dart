@@ -94,7 +94,7 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
   }
 
   String _colorHex(Color c) {
-    final argb = c.toARGB32();
+    final argb = c.value;
     final rgb = argb & 0x00FFFFFF;
     return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
   }
