@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>KINETIC 3D Cat Sanctuary</title>
+  <title>KINETIC 3D Interactive Cat House</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #141210;
+      background: #1a1612;
       touch-action: none;
       user-select: none;
       font-family: monospace;
@@ -32,7 +32,7 @@
       position: absolute;
       font-weight: 900;
       font-size: 16px;
-      text-shadow: 0 2px 6px rgba(0,0,0,0.85);
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
       animation: floatUp 1.15s ease-out forwards;
       will-change: transform, opacity;
     }
@@ -47,32 +47,31 @@
   <div id="fx-layer"></div>
 
   <script src="three.min.js"></script>
-  <script src="GLTFLoader.js"></script>
   <script src="OrbitControls.js"></script>
-  <script src="cat_model_b64.js"></script>
 
   <script>
     (function () {
       const wrap = document.getElementById('canvas-wrap');
       const fxLayer = document.getElementById('fx-layer');
 
-      // Scene & Warm Cozy Studio Atmosphere
+      // =====================================================================
+      // 1. SCENE, CAMERA, RENDERER & WARM INTERIOR LIGHTING
+      // =====================================================================
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x181512);
-      scene.fog = new THREE.FogExp2(0x181512, 0.085);
+      scene.background = new THREE.Color(0x1b1714);
+      scene.fog = new THREE.Fog(0x1b1714, 11, 24);
 
       const camera = new THREE.PerspectiveCamera(
-        38,
+        39,
         Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
         0.05,
         60
       );
-      camera.position.set(1.25, 1.02, 2.05);
+      camera.position.set(0.4, 2.05, 3.35);
 
       const renderer = new THREE.WebGLRenderer({
         antialias: true,
-        powerPreference: 'high-performance',
-        alpha: false
+        powerPreference: 'high-performance'
       });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
@@ -80,248 +79,614 @@
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.outputEncoding = THREE.sRGBEncoding;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.18;
+      renderer.toneMappingExposure = 1.16;
       wrap.appendChild(renderer.domElement);
 
       const controls = new THREE.OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
-      controls.enablePan = false;
-      controls.minDistance = 1.15;
-      controls.maxDistance = 4.2;
-      controls.minPolarAngle = 0.25;
-      controls.maxPolarAngle = Math.PI / 2 - 0.06;
-      controls.target.set(0, 0.36, 0);
+      controls.enablePan = true;
+      controls.minDistance = 0.85;
+      controls.maxDistance = 6.2;
+      controls.minPolarAngle = 0.18;
+      controls.maxPolarAngle = Math.PI / 2 - 0.05;
+      controls.target.set(0, 0.42, -0.2);
 
-      // Studio Three-Point Lighting (Warm Cozy Room)
-      const hemiLight = new THREE.HemisphereLight(0xfff1dc, 0x3b2f26, 0.95);
-      hemiLight.position.set(0, 6, 0);
-      scene.add(hemiLight);
+      // Warm Realistic Interior Lighting
+      const hemi = new THREE.HemisphereLight(0xfff5e6, 0x453528, 0.82);
+      scene.add(hemi);
 
-      const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.45);
-      keyLight.position.set(2.8, 4.8, 3.2);
-      keyLight.castShadow = true;
-      keyLight.shadow.mapSize.width = 1024;
-      keyLight.shadow.mapSize.height = 1024;
-      keyLight.shadow.camera.near = 0.5;
-      keyLight.shadow.camera.far = 14;
-      const d = 3.2;
-      keyLight.shadow.camera.left = -d;
-      keyLight.shadow.camera.right = d;
-      keyLight.shadow.camera.top = d;
-      keyLight.shadow.camera.bottom = -d;
-      keyLight.shadow.bias = -0.0005;
-      scene.add(keyLight);
+      // Sunbeam coming through living room window
+      const sunLight = new THREE.DirectionalLight(0xfff2d6, 1.35);
+      sunLight.position.set(1.8, 5.2, 3.8);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      sunLight.shadow.camera.near = 0.5;
+      sunLight.shadow.camera.far = 18;
+      sunLight.shadow.camera.left = -6.2;
+      sunLight.shadow.camera.right = 6.2;
+      sunLight.shadow.camera.top = 4.5;
+      sunLight.shadow.camera.bottom = -4.5;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
 
-      const rimLight = new THREE.DirectionalLight(0xbcd8ff, 0.65);
-      rimLight.position.set(-3.0, 2.5, -2.5);
-      scene.add(rimLight);
+      // Cozy Warm Lamp Lights in Bedroom & Living Room & Kitchen
+      const bedLampLight = new THREE.PointLight(0xffcb80, 0.72, 5.5, 1.8);
+      bedLampLight.position.set(-2.65, 1.08, -1.85);
+      scene.add(bedLampLight);
 
-      // Procedural High-Res Hardwood Floor Texture
-      function createWoodTexture() {
+      const livingLampLight = new THREE.PointLight(0xffd28e, 0.65, 6.0, 1.8);
+      livingLampLight.position.set(-1.38, 1.65, -1.88);
+      scene.add(livingLampLight);
+
+      const kitchenLight = new THREE.PointLight(0xfff4e2, 0.65, 6.0, 1.7);
+      kitchenLight.position.set(3.6, 2.2, -0.4);
+      scene.add(kitchenLight);
+
+      // =====================================================================
+      // 2. PROCEDURAL HIGH-RES TEXTURES (WOOD, TILE, FABRIC, FUR, IRIS)
+      // =====================================================================
+      function makeWoodFloorTexture() {
         const c = document.createElement('canvas');
-        c.width = 512;
-        c.height = 512;
+        c.width = 512; c.height = 512;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#3a2b20';
+        ctx.fillStyle = '#5c412c';
         ctx.fillRect(0, 0, 512, 512);
-        const plankH = 64;
-        for (let row = 0; row < 8; row++) {
-          const y = row * plankH;
-          const shade = 48 + ((row * 17) % 16);
-          ctx.fillStyle = `rgb(${shade + 18}, ${shade + 4}, ${shade - 8})`;
-          ctx.fillRect(0, y, 512, plankH - 2);
-          // Wood grain streaks
-          for (let g = 0; g < 22; g++) {
-            ctx.fillStyle = 'rgba(20, 12, 6, 0.14)';
-            ctx.fillRect(0, y + (g * 3) % plankH, 512, 1.5);
+        const h = 64;
+        for (let r = 0; r < 8; r++) {
+          const y = r * h;
+          const v = 88 + ((r * 19) % 22);
+          ctx.fillStyle = `rgb(${v + 24}, ${v - 2}, ${v - 26})`;
+          ctx.fillRect(0, y, 512, h - 2);
+          for (let g = 0; g < 26; g++) {
+            ctx.fillStyle = g % 2 === 0 ? 'rgba(30,16,6,0.12)' : 'rgba(255,220,180,0.06)';
+            ctx.fillRect(0, y + ((g * 7) % (h - 3)), 512, 1.5);
           }
-          // Plank seams
-          ctx.fillStyle = '#201610';
-          ctx.fillRect(0, y + plankH - 2, 512, 2);
-          const seamX = ((row * 173) % 420) + 40;
-          ctx.fillRect(seamX, y, 2, plankH);
+          ctx.fillStyle = '#2c1c11';
+          ctx.fillRect(0, y + h - 2, 512, 2);
+          const seam = ((r * 167 + 50) % 410) + 40;
+          ctx.fillRect(seam, y, 2, h);
         }
         const tex = new THREE.CanvasTexture(c);
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(5, 3);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function makeTileFloorTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        const s = 64;
+        for (let y = 0; y < 4; y++) {
+          for (let x = 0; x < 4; x++) {
+            ctx.fillStyle = (x + y) % 2 === 0 ? '#dcd4c6' : '#c6bcab';
+            ctx.fillRect(x * s, y * s, s, s);
+            ctx.strokeStyle = '#9c9282';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x * s, y * s, s, s);
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(3, 3.5);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function makeFabricTexture(baseHex, stripeHex) {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 256; i += 4) {
+          ctx.fillStyle = stripeHex;
+          ctx.fillRect(0, i, 256, 1);
+          ctx.fillRect(i, 0, 1, 256);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
         tex.repeat.set(3, 3);
         tex.encoding = THREE.sRGBEncoding;
         return tex;
       }
 
-      // Procedural Woven Rug Texture
-      function createRugTexture() {
+      function makeRugTexture(bg, border) {
         const c = document.createElement('canvas');
-        c.width = 256;
-        c.height = 256;
+        c.width = 512; c.height = 512;
         const ctx = c.getContext('2d');
-        ctx.fillStyle = '#2a2724';
-        ctx.fillRect(0, 0, 256, 256);
-        for (let y = 0; y < 256; y += 6) {
-          ctx.fillStyle = y % 12 === 0 ? 'rgba(255,245,230,0.06)' : 'rgba(0,0,0,0.12)';
-          ctx.fillRect(0, y, 256, 3);
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 512, 512);
+        for (let y = 0; y < 512; y += 6) {
+          ctx.fillStyle = y % 12 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+          ctx.fillRect(0, y, 512, 2);
         }
-        ctx.strokeStyle = '#d4a64a';
-        ctx.lineWidth = 6;
-        ctx.strokeRect(12, 12, 232, 232);
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 14;
+        ctx.strokeRect(24, 24, 464, 464);
+        ctx.lineWidth = 4;
+        ctx.strokeRect(48, 48, 416, 416);
         const tex = new THREE.CanvasTexture(c);
         tex.encoding = THREE.sRGBEncoding;
         return tex;
       }
 
-      // Procedural Natural Coat Fur Texture (for realistic tabby/spotted/calico/pointed/solid fur)
-      function createCoatTexture(coatName, baseHex, accentHex, bellyHex) {
-        const c = document.createElement('canvas');
-        c.width = 512;
-        c.height = 512;
-        const ctx = c.getContext('2d');
+      // Procedural 512x512 Realistic Multi-Strand Fur Diffuse + Bump Maps
+      function makeFurTextures(coatName, baseHex, accentHex, bellyHex) {
+        const diff = document.createElement('canvas');
+        diff.width = 512; diff.height = 512;
+        const ctx = diff.getContext('2d');
         ctx.fillStyle = baseHex;
         ctx.fillRect(0, 0, 512, 512);
 
         if (coatName.includes('Tabby')) {
           ctx.strokeStyle = accentHex;
-          ctx.globalAlpha = 0.65;
-          for (let i = 0; i < 18; i++) {
+          ctx.globalAlpha = 0.68;
+          for (let i = 0; i < 16; i++) {
             ctx.lineWidth = 10 + (i % 3) * 5;
             ctx.beginPath();
-            ctx.moveTo(0, i * 30);
-            ctx.bezierCurveTo(170, i * 30 + 18, 340, i * 30 - 18, 512, i * 30);
+            ctx.moveTo(0, i * 33);
+            ctx.bezierCurveTo(170, i * 33 + 18, 340, i * 33 - 18, 512, i * 33);
             ctx.stroke();
           }
           ctx.globalAlpha = 1.0;
         } else if (coatName.includes('Spotted')) {
-          ctx.fillStyle = accentHex;
-          for (let i = 0; i < 65; i++) {
+          for (let i = 0; i < 72; i++) {
             const x = (i * 97) % 512;
             const y = (i * 149) % 512;
-            ctx.globalAlpha = 0.72;
+            ctx.fillStyle = accentHex;
+            ctx.globalAlpha = 0.78;
             ctx.beginPath();
             ctx.ellipse(x, y, 16, 11, (i % 5) * 0.5, 0, Math.PI * 2);
             ctx.fill();
-            ctx.globalAlpha = 0.35;
             ctx.fillStyle = baseHex;
+            ctx.globalAlpha = 0.42;
             ctx.beginPath();
-            ctx.ellipse(x, y, 8, 6, 0, 0, Math.PI * 2);
+            ctx.ellipse(x, y, 8, 5.5, (i % 5) * 0.5, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = accentHex;
           }
           ctx.globalAlpha = 1.0;
         } else if (coatName === 'calico') {
-          ctx.fillStyle = '#d2722b';
-          for (let i = 0; i < 12; i++) {
+          ctx.fillStyle = '#cf6d28';
+          for (let i = 0; i < 11; i++) {
             ctx.beginPath();
-            ctx.ellipse((i * 113) % 512, (i * 89) % 512, 62, 46, i, 0, Math.PI * 2);
+            ctx.ellipse((i * 113) % 512, (i * 89) % 512, 64, 48, i, 0, Math.PI * 2);
             ctx.fill();
           }
-          ctx.fillStyle = '#222428';
-          for (let i = 0; i < 10; i++) {
+          ctx.fillStyle = '#23252a';
+          for (let i = 0; i < 9; i++) {
             ctx.beginPath();
             ctx.ellipse((i * 157 + 60) % 512, (i * 131 + 40) % 512, 54, 42, i, 0, Math.PI * 2);
             ctx.fill();
           }
         } else if (coatName === 'tuxedo') {
           ctx.fillStyle = bellyHex;
-          ctx.fillRect(0, 320, 512, 192);
+          ctx.fillRect(0, 350, 512, 162);
         } else if (coatName.includes('Point')) {
-          const grad = ctx.createRadialGradient(256, 256, 40, 256, 256, 280);
-          grad.addColorStop(0, baseHex);
+          const grad = ctx.createLinearGradient(0, 0, 0, 512);
+          grad.addColorStop(0.0, baseHex);
           grad.addColorStop(0.75, baseHex);
-          grad.addColorStop(1, accentHex);
+          grad.addColorStop(1.0, accentHex);
           ctx.fillStyle = grad;
           ctx.fillRect(0, 0, 512, 512);
         }
 
-        // Fine directional fur strand noise
-        for (let i = 0; i < 3600; i++) {
-          const x = (i * 73) % 512;
-          const y = (i * 197) % 512;
-          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
-          ctx.fillRect(x, y, 2, 9);
+        // Thousands of soft directional fur hairs for rich organic texture (never flat paper!)
+        const bump = document.createElement('canvas');
+        bump.width = 512; bump.height = 512;
+        const bctx = bump.getContext('2d');
+        bctx.fillStyle = '#808080';
+        bctx.fillRect(0, 0, 512, 512);
+
+        for (let i = 0; i < 6500; i++) {
+          const x = (i * 73 + (i % 13) * 19) % 512;
+          const y = (i * 197 + (i % 7) * 31) % 512;
+          const len = 7 + (i % 9);
+          const bright = i % 2 === 0;
+          ctx.fillStyle = bright ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.08)';
+          ctx.fillRect(x, y, 1.6, len);
+          bctx.fillStyle = bright ? '#b8b8b8' : '#4a4a4a';
+          bctx.fillRect(x, y, 1.6, len);
         }
 
+        const diffTex = new THREE.CanvasTexture(diff);
+        diffTex.wrapS = diffTex.wrapT = THREE.RepeatWrapping;
+        diffTex.encoding = THREE.sRGBEncoding;
+
+        const bumpTex = new THREE.CanvasTexture(bump);
+        bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
+
+        return { diffTex, bumpTex };
+      }
+
+      // Procedural High-Res Realistic Feline Iris Texture
+      function makeIrisTexture(irisHex, pupilWidthRatio) {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+
+        // Dark limbal outer ring
+        const grad = ctx.createRadialGradient(128, 128, 22, 128, 128, 122);
+        grad.addColorStop(0.0, '#ffffff');
+        grad.addColorStop(0.18, irisHex);
+        grad.addColorStop(0.80, irisHex);
+        grad.addColorStop(1.0, '#101418');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 256, 256);
+
+        // Radial fibrous iris strands
+        ctx.save();
+        ctx.translate(128, 128);
+        for (let a = 0; a < 90; a++) {
+          ctx.rotate((Math.PI * 2) / 90);
+          ctx.strokeStyle = a % 2 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.22)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(28, 0);
+          ctx.lineTo(116, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Vertical Feline Slit Pupil
+        ctx.fillStyle = '#050506';
+        ctx.beginPath();
+        ctx.ellipse(128, 128, 16 + pupilWidthRatio * 48, 86, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp Wet Specular Catchlights
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath();
+        ctx.ellipse(98, 92, 18, 13, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath();
+        ctx.arc(154, 152, 8, 0, Math.PI * 2);
+        ctx.fill();
+
         const tex = new THREE.CanvasTexture(c);
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
         tex.encoding = THREE.sRGBEncoding;
         return tex;
       }
 
-      // Build Cozy 3D Room Environment
-      const floor = new THREE.Mesh(
-        new THREE.CircleGeometry(4.4, 48),
-        new THREE.MeshStandardMaterial({
-          map: createWoodTexture(),
-          roughness: 0.72,
-          metalness: 0.04
-        })
-      );
-      floor.rotation.x = -Math.PI / 2;
-      floor.receiveShadow = true;
-      scene.add(floor);
+      // =====================================================================
+      // 3. BUILD REALISTIC 3-ROOM 3D HUMAN HOUSE (BEDROOM | LIVING | KITCHEN)
+      //    Floor strictly at y = 0.0 everywhere!
+      // =====================================================================
+      const houseGroup = new THREE.Group();
+      scene.add(houseGroup);
 
-      const rug = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.38, 1.40, 0.02, 48),
-        new THREE.MeshStandardMaterial({
-          map: createRugTexture(),
-          roughness: 0.92,
-          metalness: 0.0
-        })
-      );
-      rug.position.y = 0.01;
-      rug.receiveShadow = true;
-      scene.add(rug);
+      const wallMatWarm = new THREE.MeshStandardMaterial({ color: 0xe6ddd0, roughness: 0.90 });
+      const wallMatAccent = new THREE.MeshStandardMaterial({ color: 0xd8cfc2, roughness: 0.90 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0xf7f4ee, roughness: 0.60 });
+      const woodDarkMat = new THREE.MeshStandardMaterial({ color: 0x4b3322, roughness: 0.65 });
+      const woodMidMat = new THREE.MeshStandardMaterial({ color: 0x7c5739, roughness: 0.68 });
+      const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd2da, roughness: 0.28, metalness: 0.78 });
 
-      // Room Props Group (Bowls, Beds, Toys)
-      const propsGroup = new THREE.Group();
-      scene.add(propsGroup);
-
-      // Food & Water Ceramic Bowls (always in room)
-      let foodFillMesh = null;
-      let waterFillMesh = null;
-      function buildBowls() {
-        const bowlGeo = new THREE.CylinderGeometry(0.18, 0.21, 0.09, 24);
-        const foodBowl = new THREE.Mesh(
-          bowlGeo,
-          new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.35 })
-        );
-        foodBowl.position.set(0.92, 0.045, -0.52);
-        foodBowl.castShadow = true;
-        foodBowl.receiveShadow = true;
-        propsGroup.add(foodBowl);
-
-        foodFillMesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.145, 0.145, 0.03, 20),
-          new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.9 })
-        );
-        foodFillMesh.position.set(0.92, 0.08, -0.52);
-        propsGroup.add(foodFillMesh);
-
-        const waterBowl = new THREE.Mesh(
-          bowlGeo,
-          new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.35 })
-        );
-        waterBowl.position.set(1.06, 0.045, -0.06);
-        waterBowl.castShadow = true;
-        waterBowl.receiveShadow = true;
-        propsGroup.add(waterBowl);
-
-        waterFillMesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.145, 0.145, 0.025, 20),
-          new THREE.MeshStandardMaterial({
-            color: 0x38bdf8,
-            roughness: 0.15,
-            metalness: 0.2,
-            transparent: true,
-            opacity: 0.85
-          })
-        );
-        waterFillMesh.position.set(1.06, 0.08, -0.06);
-        propsGroup.add(waterFillMesh);
+      function addBox(parent, w, h, d, x, y, z, mat, cast = true, recv = true) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z);
+        m.castShadow = cast;
+        m.receiveShadow = recv;
+        parent.add(m);
+        return m;
       }
-      buildBowls();
 
-      // Dynamic Bought Props Containers
+      // --- FLOORS (y = 0.0 top surface) ---
+      const woodTex = makeWoodFloorTexture();
+      const woodFloorMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.72 });
+      const livingBedFloor = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 4.6), woodFloorMat);
+      livingBedFloor.rotation.x = -Math.PI / 2;
+      livingBedFloor.position.set(-1.8, 0, -0.1);
+      livingBedFloor.receiveShadow = true;
+      houseGroup.add(livingBedFloor);
+
+      const tileFloorMat = new THREE.MeshStandardMaterial({ map: makeTileFloorTexture(), roughness: 0.55 });
+      const kitchenFloor = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 4.6), tileFloorMat);
+      kitchenFloor.rotation.x = -Math.PI / 2;
+      kitchenFloor.position.set(3.6, 0, -0.1);
+      kitchenFloor.receiveShadow = true;
+      houseGroup.add(kitchenFloor);
+
+      // Floor thickness slab underneath
+      addBox(houseGroup, 10.9, 0.14, 4.7, 0, -0.072, -0.1, woodDarkMat, false, true);
+
+      // --- 3D ARCHITECTURAL WALLS & BASEBOARDS ---
+      const wallH = 2.55;
+      // Back wall (split around the living room sunlit window at x: -0.95..+0.95, y: 0.85..2.18)
+      addBox(houseGroup, 4.45, wallH, 0.14, -3.175, wallH / 2, -2.4, wallMatWarm, false, true);
+      addBox(houseGroup, 4.45, wallH, 0.14, 3.175, wallH / 2, -2.4, wallMatWarm, false, true);
+      addBox(houseGroup, 1.90, 0.85, 0.14, 0, 0.425, -2.4, wallMatWarm, false, true);
+      addBox(houseGroup, 1.90, 0.37, 0.14, 0, 2.365, -2.4, wallMatWarm, false, true);
+
+      // Left outer wall (Bedroom) & Right outer wall (Kitchen)
+      addBox(houseGroup, 0.14, wallH, 4.6, -5.4, wallH / 2, -0.1, wallMatAccent, false, true);
+      addBox(houseGroup, 0.14, wallH, 4.6, 5.4, wallH / 2, -0.1, wallMatAccent, false, true);
+
+      // Interior Partition Wall 1 (Bedroom <-> Living Room at x = -1.8) with real open doorway (z = -0.35..+1.05, h = 2.0)
+      addBox(houseGroup, 0.12, wallH, 2.05, -1.8, wallH / 2, -1.375, wallMatAccent, true, true);
+      addBox(houseGroup, 0.12, wallH, 1.15, -1.8, wallH / 2, 1.625, wallMatAccent, true, true);
+      addBox(houseGroup, 0.12, 0.55, 1.40, -1.8, 2.275, 0.35, wallMatAccent, true, true);
+      // Doorway frame trim
+      addBox(houseGroup, 0.16, 2.02, 0.06, -1.8, 1.01, -0.35, trimMat, false, true);
+      addBox(houseGroup, 0.16, 2.02, 0.06, -1.8, 1.01, 1.05, trimMat, false, true);
+      addBox(houseGroup, 0.16, 0.07, 1.46, -1.8, 2.01, 0.35, trimMat, false, true);
+
+      // Interior Partition Wall 2 (Living Room <-> Kitchen at x = +1.8) with open doorway (z = -0.35..+1.05, h = 2.0)
+      addBox(houseGroup, 0.12, wallH, 2.05, 1.8, wallH / 2, -1.375, wallMatAccent, true, true);
+      addBox(houseGroup, 0.12, wallH, 1.15, 1.8, wallH / 2, 1.625, wallMatAccent, true, true);
+      addBox(houseGroup, 0.12, 0.55, 1.40, 1.8, 2.275, 0.35, wallMatAccent, true, true);
+      addBox(houseGroup, 0.16, 2.02, 0.06, 1.8, 1.01, -0.35, trimMat, false, true);
+      addBox(houseGroup, 0.16, 2.02, 0.06, 1.8, 1.01, 1.05, trimMat, false, true);
+      addBox(houseGroup, 0.16, 0.07, 1.46, 1.8, 2.01, 0.35, trimMat, false, true);
+
+      // Crisp Baseboards along back & side walls
+      addBox(houseGroup, 10.8, 0.11, 0.03, 0, 0.055, -2.32, trimMat, false, true);
+      addBox(houseGroup, 0.03, 0.11, 4.6, -5.32, 0.055, -0.1, trimMat, false, true);
+      addBox(houseGroup, 0.03, 0.11, 4.6, 5.32, 0.055, -0.1, trimMat, false, true);
+
+      // --- LIVING ROOM SUNLIT WINDOW & CURTAINS ---
+      const skyMat = new THREE.MeshBasicMaterial({ color: 0xaed9ff });
+      addBox(houseGroup, 1.92, 1.35, 0.04, 0, 1.52, -2.47, skyMat, false, false);
+      // Window frame & mullions
+      addBox(houseGroup, 1.96, 0.07, 0.18, 0, 0.86, -2.38, trimMat, false, true);
+      addBox(houseGroup, 1.96, 0.07, 0.18, 0, 2.18, -2.38, trimMat, false, true);
+      addBox(houseGroup, 0.07, 1.34, 0.18, -0.95, 1.52, -2.38, trimMat, false, true);
+      addBox(houseGroup, 0.07, 1.34, 0.18, 0.95, 1.52, -2.38, trimMat, false, true);
+      addBox(houseGroup, 0.04, 1.30, 0.08, 0, 1.52, -2.38, trimMat, false, true);
+      addBox(houseGroup, 1.88, 0.04, 0.08, 0, 1.52, -2.38, trimMat, false, true);
+      // Curtains
+      const curtainMat = new THREE.MeshStandardMaterial({ color: 0xf4eee4, roughness: 0.92 });
+      addBox(houseGroup, 0.34, 1.75, 0.08, -1.04, 1.38, -2.26, curtainMat, true, true);
+      addBox(houseGroup, 0.34, 1.75, 0.08, 1.04, 1.38, -2.26, curtainMat, true, true);
+      addBox(houseGroup, 2.46, 0.04, 0.04, 0, 2.27, -2.25, woodDarkMat, false, false);
+
+      // =====================================================================
+      // ROOM 2 (CENTER): REAL HUMAN LIVING ROOM (COUCH, COFFEE TABLE, RUG, PLANT)
+      // =====================================================================
+      const livingRug = new THREE.Mesh(
+        new THREE.BoxGeometry(2.55, 0.016, 1.95),
+        new THREE.MeshStandardMaterial({ map: makeRugTexture('#383430', '#d4a64a'), roughness: 0.95 })
+      );
+      livingRug.position.set(0, 0.008, 0.15);
+      livingRug.receiveShadow = true;
+      houseGroup.add(livingRug);
+
+      // REAL HUMAN 3-SEATER COUCH (Seat cushion top strictly at y = 0.44!)
+      const couchGroup = new THREE.Group();
+      couchGroup.position.set(0, 0, -1.52);
+      const sofaMat = new THREE.MeshStandardMaterial({
+        map: makeFabricTexture('#464e59', 'rgba(255,255,255,0.05)'),
+        roughness: 0.92
+      });
+      const sofaDarkMat = new THREE.MeshStandardMaterial({
+        map: makeFabricTexture('#343b44', 'rgba(0,0,0,0.08)'),
+        roughness: 0.94
+      });
+      // Couch wooden legs
+      [[-0.95, -0.34], [0.95, -0.34], [-0.95, 0.34], [0.95, 0.34]].forEach(p => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.025, 0.12, 10), woodDarkMat);
+        leg.position.set(p[0], 0.06, p[1]);
+        leg.castShadow = true;
+        couchGroup.add(leg);
+      });
+      // Base frame
+      addBox(couchGroup, 2.16, 0.18, 0.86, 0, 0.21, 0, sofaDarkMat);
+      // 3 Plump Seat Cushions (top surface = 0.30 + 0.14 = 0.44)
+      [-0.63, 0, 0.63].forEach(cx => {
+        addBox(couchGroup, 0.61, 0.14, 0.72, cx, 0.37, 0.05, sofaMat);
+      });
+      // Backrest & 3 Back Cushions
+      addBox(couchGroup, 2.16, 0.56, 0.18, 0, 0.58, -0.34, sofaDarkMat);
+      [-0.63, 0, 0.63].forEach(cx => {
+        addBox(couchGroup, 0.60, 0.42, 0.15, cx, 0.63, -0.21, sofaMat);
+      });
+      // Armrests
+      addBox(couchGroup, 0.17, 0.46, 0.86, -1.02, 0.46, 0, sofaDarkMat);
+      addBox(couchGroup, 0.17, 0.46, 0.86, 1.02, 0.46, 0, sofaDarkMat);
+      // Throw Pillows
+      const pillowYellow = new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.88 });
+      const pillowCream = new THREE.MeshStandardMaterial({ color: 0xeae2d4, roughness: 0.88 });
+      const p1 = addBox(couchGroup, 0.28, 0.28, 0.11, -0.78, 0.57, -0.06, pillowYellow);
+      p1.rotation.set(-0.2, 0.35, 0.14);
+      const p2 = addBox(couchGroup, 0.28, 0.28, 0.11, 0.78, 0.57, -0.06, pillowCream);
+      p2.rotation.set(-0.2, -0.35, -0.14);
+      houseGroup.add(couchGroup);
+
+      // Wooden Coffee Table + Mug + Books
+      const tableGroup = new THREE.Group();
+      tableGroup.position.set(0, 0, -0.18);
+      addBox(tableGroup, 1.06, 0.05, 0.56, 0, 0.36, 0, woodMidMat);
+      [[-0.46, -0.22], [0.46, -0.22], [-0.46, 0.22], [0.46, 0.22]].forEach(p => {
+        addBox(tableGroup, 0.045, 0.34, 0.045, p[0], 0.17, p[1], woodDarkMat);
+      });
+      // Books & Coffee Mug on table
+      addBox(tableGroup, 0.22, 0.035, 0.16, -0.24, 0.402, 0.04, new THREE.MeshStandardMaterial({ color: 0x3b6e5c, roughness: 0.8 }));
+      addBox(tableGroup, 0.18, 0.03, 0.13, -0.23, 0.435, 0.03, new THREE.MeshStandardMaterial({ color: 0xc95a49, roughness: 0.8 }));
+      const mug = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.038, 0.034, 0.08, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.25 })
+      );
+      mug.position.set(0.28, 0.425, -0.05);
+      mug.castShadow = true;
+      tableGroup.add(mug);
+      houseGroup.add(tableGroup);
+
+      // Standing Floor Lamp (Left of Couch)
+      const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.04, 20), woodDarkMat);
+      lampBase.position.set(-1.38, 0.02, -1.92);
+      const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.55, 12), metalMat);
+      lampPole.position.set(-1.38, 0.80, -1.92);
+      const lampShade = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.22, 0.28, 22),
+        new THREE.MeshStandardMaterial({ color: 0xfff0d4, emissive: 0xffc66e, emissiveIntensity: 0.45, roughness: 0.9 })
+      );
+      lampShade.position.set(-1.38, 1.62, -1.92);
+      houseGroup.add(lampBase, lampPole, lampShade);
+
+      // Potted Indoor House Plant (Right of Couch)
+      const pot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.19, 0.14, 0.32, 20),
+        new THREE.MeshStandardMaterial({ color: 0xc26d48, roughness: 0.78 })
+      );
+      pot.position.set(1.38, 0.16, -1.92);
+      pot.castShadow = true;
+      houseGroup.add(pot);
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x356e43, roughness: 0.65 });
+      for (let i = 0; i < 9; i++) {
+        const ang = (i / 9) * Math.PI * 2;
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), leafMat);
+        leaf.scale.set(1.25, 0.18, 0.75);
+        leaf.position.set(1.38 + Math.cos(ang) * 0.16, 0.42 + (i % 3) * 0.14, -1.92 + Math.sin(ang) * 0.16);
+        leaf.rotation.set(Math.sin(ang) * 0.4, ang, Math.cos(ang) * 0.4);
+        leaf.castShadow = true;
+        houseGroup.add(leaf);
+      }
+
+      // =====================================================================
+      // ROOM 1 (LEFT): COZY HUMAN BEDROOM + NEWBORN KITTEN NEST
+      // =====================================================================
+      const bedRug = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3, 0.014, 2.2),
+        new THREE.MeshStandardMaterial({ map: makeRugTexture('#4b4640', '#b8a995'), roughness: 0.95 })
+      );
+      bedRug.position.set(-3.55, 0.007, 0.35);
+      bedRug.receiveShadow = true;
+      houseGroup.add(bedRug);
+
+      // Human Bed
+      const hBed = new THREE.Group();
+      hBed.position.set(-4.18, 0, -1.25);
+      addBox(hBed, 1.72, 0.22, 1.92, 0, 0.15, 0, woodDarkMat); // frame
+      addBox(hBed, 1.78, 0.96, 0.12, 0, 0.52, -0.96, woodDarkMat); // headboard
+      addBox(hBed, 1.62, 0.22, 1.84, 0, 0.35, 0.02, new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.9 })); // mattress
+      addBox(hBed, 1.66, 0.16, 1.32, 0, 0.44, 0.26, new THREE.MeshStandardMaterial({ color: 0x4b6358, roughness: 0.92 })); // duvet
+      addBox(hBed, 0.56, 0.12, 0.36, -0.38, 0.51, -0.64, pillowCream);
+      addBox(hBed, 0.56, 0.12, 0.36, 0.38, 0.51, -0.64, pillowCream);
+      houseGroup.add(hBed);
+
+      // Nightstand + Warm Bedside Lamp
+      addBox(houseGroup, 0.56, 0.54, 0.46, -2.65, 0.27, -1.98, woodMidMat);
+      const nsLamp = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.14, 0.22, 16),
+        new THREE.MeshStandardMaterial({ color: 0xffeacc, emissive: 0xffbc5c, emissiveIntensity: 0.55, roughness: 0.9 })
+      );
+      nsLamp.position.set(-2.65, 0.72, -1.98);
+      const nsStand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.16, 12), woodDarkMat);
+      nsStand.position.set(-2.65, 0.62, -1.98);
+      houseGroup.add(nsLamp, nsStand);
+
+      // Bookshelf against Left Wall
+      addBox(houseGroup, 0.34, 1.55, 1.05, -5.14, 0.775, 0.55, woodMidMat);
+      const bookCols = [0xc95a49, 0x3f6e8c, 0xd4a64a, 0x4b6e58, 0x7c5a7a];
+      for (let s = 0; s < 3; s++) {
+        for (let b = 0; b < 5; b++) {
+          addBox(
+            houseGroup,
+            0.22,
+            0.22 + (b % 2) * 0.04,
+            0.12,
+            -5.08,
+            0.35 + s * 0.42,
+            0.20 + b * 0.17,
+            new THREE.MeshStandardMaterial({ color: bookCols[(s + b) % bookCols.length], roughness: 0.85 })
+          );
+        }
+      }
+
+      // WARM QUILTED NEWBORN KITTEN NESTING BASKET (Bedroom floor at x = -3.05, z = 0.55)
+      const nestGroup = new THREE.Group();
+      nestGroup.position.set(-3.05, 0, 0.55);
+      const wickerRim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.38, 0.095, 16, 36),
+        new THREE.MeshStandardMaterial({ color: 0xb68b5a, roughness: 0.92 })
+      );
+      wickerRim.rotation.x = Math.PI / 2;
+      wickerRim.position.y = 0.095;
+      wickerRim.castShadow = true;
+      wickerRim.receiveShadow = true;
+      const fleeceBlanket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.35, 0.37, 0.08, 32),
+        new THREE.MeshStandardMaterial({ color: 0xf4e8d6, roughness: 0.96 })
+      );
+      fleeceBlanket.position.y = 0.04;
+      fleeceBlanket.receiveShadow = true;
+      nestGroup.add(wickerRim, fleeceBlanket);
+      houseGroup.add(nestGroup);
+
+      // =====================================================================
+      // ROOM 3 (RIGHT): HUMAN KITCHEN + CAT FEEDING STATION
+      // =====================================================================
+      const cabinetMat = new THREE.MeshStandardMaterial({ color: 0xebe5db, roughness: 0.62 });
+      const counterMat = new THREE.MeshStandardMaterial({ color: 0x3b3835, roughness: 0.35 });
+      addBox(houseGroup, 2.35, 0.86, 0.68, 4.05, 0.43, -1.96, cabinetMat);
+      addBox(houseGroup, 2.40, 0.06, 0.74, 4.05, 0.89, -1.95, counterMat);
+      // Sink & Chrome Faucet
+      addBox(houseGroup, 0.58, 0.02, 0.42, 4.15, 0.925, -1.95, metalMat, false, true);
+      const faucet = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.26, 10), metalMat);
+      faucet.position.set(4.15, 1.04, -2.14);
+      houseGroup.add(faucet);
+      // Upper Shelf + Jars
+      addBox(houseGroup, 1.75, 0.05, 0.28, 4.15, 1.66, -2.18, woodMidMat);
+      [-0.45, 0, 0.45].forEach(ox => {
+        const jar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.06, 0.06, 0.16, 14),
+          new THREE.MeshStandardMaterial({ color: 0xf4eee6, roughness: 0.3 })
+        );
+        jar.position.set(4.15 + ox, 1.765, -2.16);
+        houseGroup.add(jar);
+      });
+      // Stainless Refrigerator
+      addBox(houseGroup, 0.78, 1.92, 0.76, 2.38, 0.96, -1.94, metalMat);
+      addBox(houseGroup, 0.03, 0.55, 0.05, 2.70, 1.28, -1.54, woodDarkMat);
+
+      // Human Dining Table & 2 Chairs
+      const diningGroup = new THREE.Group();
+      diningGroup.position.set(4.25, 0, 0.55);
+      addBox(diningGroup, 1.15, 0.06, 0.85, 0, 0.74, 0, woodMidMat);
+      [[-0.50, -0.34], [0.50, -0.34], [-0.50, 0.34], [0.50, 0.34]].forEach(p => {
+        addBox(diningGroup, 0.05, 0.72, 0.05, p[0], 0.36, p[1], woodDarkMat);
+      });
+      [-0.78, 0.78].forEach(cx => {
+        addBox(diningGroup, 0.40, 0.05, 0.40, cx, 0.45, 0, woodMidMat);
+        addBox(diningGroup, 0.05, 0.45, 0.40, cx + (cx < 0 ? -0.18 : 0.18), 0.68, 0, woodMidMat);
+        [[-0.16, -0.16], [0.16, -0.16], [-0.16, 0.16], [0.16, 0.16]].forEach(lp => {
+          addBox(diningGroup, 0.04, 0.44, 0.04, cx + lp[0], 0.22, lp[1], woodDarkMat);
+        });
+      });
+      houseGroup.add(diningGroup);
+
+      // CAT FEEDING MAT + CERAMIC FOOD & WATER BOWLS (Kitchen Floor at x = 2.65, z = -0.35)
+      addBox(houseGroup, 0.88, 0.012, 0.48, 2.65, 0.006, -0.35, new THREE.MeshStandardMaterial({ color: 0x2c2f36, roughness: 0.95 }), false, true);
+      const foodBowl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.135, 0.155, 0.065, 24),
+        new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.32 })
+      );
+      foodBowl.position.set(2.44, 0.036, -0.35);
+      foodBowl.castShadow = true;
+      const foodFillMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.025, 20),
+        new THREE.MeshStandardMaterial({ color: 0x7a4824, roughness: 0.92 })
+      );
+      foodFillMesh.position.set(2.44, 0.062, -0.35);
+
+      const waterBowl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.135, 0.155, 0.065, 24),
+        new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.32 })
+      );
+      waterBowl.position.set(2.86, 0.036, -0.35);
+      waterBowl.castShadow = true;
+      const waterFillMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.02, 20),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.88 })
+      );
+      waterFillMesh.position.set(2.86, 0.062, -0.35);
+      houseGroup.add(foodBowl, foodFillMesh, waterBowl, waterFillMesh);
+
+      // Dynamic Bought Props (Toys in Living Room, Extra Beds in Bedroom)
       const dynamicProps = new THREE.Group();
       scene.add(dynamicProps);
       let yarnBallMesh = null;
@@ -329,258 +694,496 @@
       let laserDotMesh = null;
 
       function rebuildBoughtProps(ownedToys, ownedBeds) {
-        while (dynamicProps.children.length > 0) {
-          dynamicProps.remove(dynamicProps.children[0]);
-        }
-        yarnBallMesh = null;
-        mouseMesh = null;
-        laserDotMesh = null;
+        while (dynamicProps.children.length > 0) dynamicProps.remove(dynamicProps.children[0]);
+        yarnBallMesh = null; mouseMesh = null; laserDotMesh = null;
 
-        // Beds
         if (ownedBeds && ownedBeds.length > 0) {
           const bedId = ownedBeds[ownedBeds.length - 1];
-          const bedGroup = new THREE.Group();
-          bedGroup.position.set(-0.98, 0, -0.62);
+          const bGrp = new THREE.Group();
+          bGrp.position.set(-2.38, 0, 1.32);
           if (bedId === 'bed_box') {
-            const wallMat = new THREE.MeshStandardMaterial({ color: 0xb88958, roughness: 0.9 });
-            const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.62), wallMat);
-            base.position.y = 0.02;
-            const w1 = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.24, 0.04), wallMat);
-            w1.position.set(0, 0.12, -0.29);
-            const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.04), wallMat);
-            w2.position.set(0, 0.08, 0.29);
-            const w3 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.62), wallMat);
-            w3.position.set(-0.36, 0.12, 0);
-            const w4 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.62), wallMat);
-            w4.position.set(0.36, 0.12, 0);
-            [base, w1, w2, w3, w4].forEach(m => { m.castShadow = true; m.receiveShadow = true; bedGroup.add(m); });
+            const bm = new THREE.MeshStandardMaterial({ color: 0xb88958, roughness: 0.92 });
+            addBox(bGrp, 0.64, 0.03, 0.54, 0, 0.015, 0, bm);
+            addBox(bGrp, 0.64, 0.22, 0.03, 0, 0.11, -0.255, bm);
+            addBox(bGrp, 0.64, 0.14, 0.03, 0, 0.07, 0.255, bm);
+            addBox(bGrp, 0.03, 0.22, 0.54, -0.305, 0.11, 0, bm);
+            addBox(bGrp, 0.03, 0.22, 0.54, 0.305, 0.11, 0, bm);
           } else if (bedId === 'bed_tree') {
-            const base = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.46, 0.48, 0.10, 28),
-              new THREE.MeshStandardMaterial({ color: 0x3b3d46, roughness: 0.85 })
-            );
-            base.position.y = 0.05;
-            const post = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.09, 0.09, 0.72, 18),
-              new THREE.MeshStandardMaterial({ color: 0xc9a87c, roughness: 0.95 })
-            );
-            post.position.set(-0.18, 0.41, -0.15);
-            const perch = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.34, 0.34, 0.08, 24),
-              new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.8 })
-            );
-            perch.position.set(-0.18, 0.79, -0.15);
-            [base, post, perch].forEach(m => { m.castShadow = true; m.receiveShadow = true; bedGroup.add(m); });
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.40, 0.08, 24), sofaDarkMat);
+            base.position.y = 0.04;
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.68, 16), new THREE.MeshStandardMaterial({ color: 0xc9a87c, roughness: 0.95 }));
+            post.position.set(-0.12, 0.38, -0.10);
+            const perch = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 22), pillowYellow);
+            perch.position.set(-0.12, 0.74, -0.10);
+            bGrp.add(base, post, perch);
           } else {
-            const donut = new THREE.Mesh(
-              new THREE.TorusGeometry(0.35, 0.12, 18, 36),
-              new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.92 })
-            );
-            donut.rotation.x = Math.PI / 2;
-            donut.position.y = 0.12;
-            const pad = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.33, 0.33, 0.07, 28),
-              new THREE.MeshStandardMaterial({ color: 0x2d333d, roughness: 0.95 })
-            );
-            pad.position.y = 0.04;
-            donut.castShadow = true;
-            donut.receiveShadow = true;
-            pad.receiveShadow = true;
-            bedGroup.add(donut, pad);
+            const donut = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.10, 16, 32), sofaMat);
+            donut.rotation.x = Math.PI / 2; donut.position.y = 0.10;
+            const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.06, 24), sofaDarkMat);
+            pad.position.y = 0.03;
+            bGrp.add(donut, pad);
           }
-          dynamicProps.add(bedGroup);
+          dynamicProps.add(bGrp);
         }
 
-        // Toys
         if (ownedToys && ownedToys.includes('toy_yarn')) {
           yarnBallMesh = new THREE.Mesh(
-            new THREE.SphereGeometry(0.11, 20, 20),
-            new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.88 })
+            new THREE.SphereGeometry(0.085, 20, 20),
+            new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.90 })
           );
-          yarnBallMesh.position.set(0.58, 0.11, 0.65);
+          yarnBallMesh.position.set(0.68, 0.085, 0.68);
           yarnBallMesh.castShadow = true;
           dynamicProps.add(yarnBallMesh);
         }
         if (ownedToys && ownedToys.includes('toy_mouse')) {
           mouseMesh = new THREE.Group();
-          const body = new THREE.Mesh(
-            new THREE.SphereGeometry(0.085, 16, 16),
-            new THREE.MeshStandardMaterial({ color: 0xa1a1aa, roughness: 0.85 })
-          );
-          body.scale.set(1.35, 0.75, 0.85);
-          body.castShadow = true;
-          mouseMesh.add(body);
-          mouseMesh.position.set(-0.36, 0.065, 0.76);
+          const mb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 16), new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.85 }));
+          mb.scale.set(1.4, 0.72, 0.85);
+          mb.castShadow = true;
+          mouseMesh.add(mb);
+          mouseMesh.position.set(-0.62, 0.055, 0.78);
           dynamicProps.add(mouseMesh);
         }
         if (ownedToys && ownedToys.includes('toy_laser')) {
-          laserDotMesh = new THREE.Mesh(
-            new THREE.CircleGeometry(0.045, 16),
-            new THREE.MeshBasicMaterial({ color: 0xff2222 })
-          );
+          laserDotMesh = new THREE.Mesh(new THREE.CircleGeometry(0.036, 16), new THREE.MeshBasicMaterial({ color: 0xff2626 }));
           laserDotMesh.rotation.x = -Math.PI / 2;
-          laserDotMesh.position.set(0.3, 0.025, 0.5);
+          laserDotMesh.position.set(0.25, 0.022, 0.65);
           dynamicProps.add(laserDotMesh);
         }
       }
 
-      // 3D Cat Root & Model State
+      // =====================================================================
+      // 4. ANATOMICALLY SCULPTED, ARTICULATED ORGANIC 3D CAT ENGINE
+      //    Smooth lofted spine torso, sculpted skull/cheeks/muzzle, 12 curved
+      //    whiskers, glossy fibrous iris eyes with vertical slit pupils & lids,
+      //    multi-joint legs strictly grounded on floor (y=0) or couch (y=0.44),
+      //    7-bone tail, Day-1 newborn curled morphology -> Day 180+ adult!
+      // =====================================================================
+      function createLoftedBodyGeometry(fluff) {
+        const rings = 24;
+        const radial = 28;
+        const positions = [];
+        const uvs = [];
+        const indices = [];
+
+        // Anatomical feline spine profile from rump (t=0) to chest (t=1)
+        for (let i = 0; i <= rings; i++) {
+          const t = i / rings;
+          const z = (t - 0.5) * 0.56; // -0.28 (rump) to +0.28 (chest)
+
+          // Smooth tapering silhouette: rounded hindquarters -> narrow waist -> broad chest
+          let rx, ry, yOff;
+          if (t < 0.06) {
+            const k = t / 0.06;
+            const s = Math.sin(k * Math.PI * 0.5);
+            rx = 0.135 * s * fluff;
+            ry = 0.135 * s * fluff;
+            yOff = 0.01;
+          } else if (t > 0.94) {
+            const k = (1 - t) / 0.06;
+            const s = Math.sin(k * Math.PI * 0.5);
+            rx = 0.130 * s * fluff;
+            ry = 0.135 * s * fluff;
+            yOff = 0.02;
+          } else {
+            const hip = Math.exp(-Math.pow((t - 0.24) / 0.22, 2)) * 0.042;
+            const chest = Math.exp(-Math.pow((t - 0.78) / 0.20, 2)) * 0.036;
+            const waistDip = Math.exp(-Math.pow((t - 0.52) / 0.16, 2)) * 0.016;
+            rx = (0.118 + hip + chest - waistDip) * fluff;
+            ry = (0.125 + hip * 0.9 + chest * 1.15 - waistDip * 0.6) * fluff;
+            yOff = Math.sin(t * Math.PI) * 0.015 + (t - 0.5) * 0.025;
+          }
+
+          for (let j = 0; j <= radial; j++) {
+            const u = j / radial;
+            const ang = u * Math.PI * 2;
+            const cx = Math.cos(ang);
+            const sy = Math.sin(ang);
+            // Flatten underside slightly like a real feline ribcage/belly
+            const yMod = sy < 0 ? sy * 0.88 : sy * 1.05;
+            positions.push(cx * rx, yOff + yMod * ry, z);
+            uvs.push(u, t);
+          }
+        }
+
+        for (let i = 0; i < rings; i++) {
+          for (let j = 0; j < radial; j++) {
+            const a = i * (radial + 1) + j;
+            const b = (i + 1) * (radial + 1) + j;
+            const c = (i + 1) * (radial + 1) + (j + 1);
+            const d = i * (radial + 1) + (j + 1);
+            indices.push(a, b, d, b, c, d);
+          }
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
       const catRoot = new THREE.Group();
       scene.add(catRoot);
 
-      const catModelHolder = new THREE.Group();
-      catRoot.add(catModelHolder);
+      // Soft contact shadow directly under cat on floor/couch
+      const contactShadow = new THREE.Mesh(
+        new THREE.CircleGeometry(0.32, 32),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32 })
+      );
+      contactShadow.rotation.x = -Math.PI / 2;
+      contactShadow.position.y = 0.005;
+      catRoot.add(contactShadow);
 
-      // Wearable 3D Clothing Holder attached to cat
-      const clothingHolder = new THREE.Group();
-      catRoot.add(clothingHolder);
-
-      // Critical Weakness Floor Alert Ring
+      // Critical weakness alert ring
       const alertRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.46, 0.54, 40),
-        new THREE.MeshBasicMaterial({
-          color: 0xef4444,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.0
-        })
+        new THREE.RingGeometry(0.35, 0.42, 36),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0 })
       );
       alertRing.rotation.x = -Math.PI / 2;
-      alertRing.position.y = 0.026;
+      alertRing.position.y = 0.015;
       catRoot.add(alertRing);
 
-      let gltfScene = null;
-      let mixer = null;
-      let animationsMap = {};
-      let catBaseHeight = 0.7;
+      // Articulated Cat Skeleton Rig
+      let rig = null;
 
-      // High-Detail Sculpted Procedural Fallback ONLY if GLB was not bundled
-      function buildFallbackSculptedCat(coatMat, accentMat) {
-        const g = new THREE.Group();
-        const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.44, 12, 24), coatMat);
-        torso.rotation.x = Math.PI / 2;
-        torso.position.set(0, 0.34, 0);
-        torso.castShadow = true;
-        g.add(torso);
-
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.20, 24, 24), coatMat);
-        head.scale.set(1.05, 0.94, 1.0);
-        head.position.set(0, 0.56, 0.34);
-        head.castShadow = true;
-        g.add(head);
-
-        const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 16), coatMat);
-        muzzle.position.set(0, 0.51, 0.50);
-        g.add(muzzle);
-
-        [-0.12, 0.12].forEach(sx => {
-          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 12), accentMat);
-          ear.position.set(sx, 0.74, 0.31);
-          ear.rotation.z = -sx * 1.4;
-          ear.castShadow = true;
-          g.add(ear);
-        });
-
-        [[-0.12, 0.16, 0.20], [0.12, 0.16, 0.20], [-0.13, 0.16, -0.22], [0.13, 0.16, -0.22]].forEach(p => {
-          const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.22, 8, 14), coatMat);
-          leg.position.set(p[0], p[1], p[2]);
-          leg.castShadow = true;
-          g.add(leg);
-        });
-
-        const tailCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, 0.36, -0.32),
-          new THREE.Vector3(0, 0.48, -0.52),
-          new THREE.Vector3(0, 0.68, -0.56),
-          new THREE.Vector3(0, 0.76, -0.48)
-        ]);
-        const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 20, 0.042, 10, false), accentMat);
-        tail.castShadow = true;
-        g.add(tail);
-        return g;
-      }
-
-      // Load Real Bundled Sculpted .GLB Cat Model from Base64
-      function base64ToArrayBuffer(b64) {
-        const binary = window.atob(b64);
-        const len = binary.length;
-        const bytes = new Uint8Array(len);
-        for (let i = 0; i < len; i++) {
-          bytes[i] = binary.charCodeAt(i);
+      function buildCatRig(st) {
+        if (rig && rig.bodyPivot) {
+          catRoot.remove(rig.bodyPivot);
         }
-        return bytes.buffer;
-      }
 
-      function loadCatMesh() {
-        if (window.CAT_GLB_B64 && window.CAT_GLB_B64.length > 200 && THREE.GLTFLoader) {
-          try {
-            const buffer = base64ToArrayBuffer(window.CAT_GLB_B64);
-            const loader = new THREE.GLTFLoader();
-            loader.parse(buffer, '', function (gltf) {
-              gltfScene = gltf.scene;
+        const isNewborn = st.ageDays <= 10;
+        const isNeonatal = st.ageDays > 10 && st.ageDays <= 21;
+        const isKitten = st.ageDays > 21 && st.ageDays <= 56;
+        const fluff = isNewborn ? 1.06 : (st.fluffFactor || 1.0);
 
-              // Normalize model size so full adult cat stands ~0.82 units tall centered at (0, 0, 0)
-              const box = new THREE.Box3().setFromObject(gltfScene);
-              const size = box.getSize(new THREE.Vector3());
-              const center = box.getCenter(new THREE.Vector3());
-              const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-              const targetSize = 1.05;
-              const normScale = targetSize / maxDim;
-              gltfScene.scale.setScalar(normScale);
+        const { diffTex, bumpTex } = makeFurTextures(st.coat, st.baseHex, st.accentHex, st.bellyHex);
+        const dull = st.weakness === 'criticalWeakest' ? 0.62 : (st.weakness === 'weak' ? 0.82 : 1.0);
+        const furTint = new THREE.Color(0xffffff).multiplyScalar(dull);
 
-              const scaledBox = new THREE.Box3().setFromObject(gltfScene);
-              const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
-              gltfScene.position.set(
-                -scaledCenter.x,
-                -scaledBox.min.y,
-                -scaledCenter.z
-              );
-              catBaseHeight = scaledBox.max.y - scaledBox.min.y;
+        const furMat = new THREE.MeshStandardMaterial({
+          map: diffTex,
+          bumpMap: bumpTex,
+          bumpScale: 0.014,
+          color: furTint,
+          roughness: 0.84,
+          metalness: 0.02
+        });
 
-              gltfScene.traverse(function (node) {
-                if (node.isMesh) {
-                  node.castShadow = true;
-                  node.receiveShadow = true;
-                  node.userData.origMaterial = node.material;
-                }
-              });
+        const accentMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(st.accentHex).multiplyScalar(dull),
+          bumpMap: bumpTex,
+          bumpScale: 0.012,
+          roughness: 0.86
+        });
 
-              catModelHolder.add(gltfScene);
+        const bellyMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(st.bellyHex).multiplyScalar(dull),
+          bumpMap: bumpTex,
+          bumpScale: 0.01,
+          roughness: 0.88
+        });
 
-              // Setup built-in skeletal animations if the GLB has clips
-              if (gltf.animations && gltf.animations.length > 0) {
-                mixer = new THREE.AnimationMixer(gltfScene);
-                gltf.animations.forEach(clip => {
-                  const action = mixer.clipAction(clip);
-                  animationsMap[clip.name.toLowerCase()] = action;
-                });
-                const first = mixer.clipAction(gltf.animations[0]);
-                first.play();
-              }
+        const pointMat = st.coat.includes('Point') ? accentMat : furMat;
+        const pawMat = st.coat === 'tuxedo' ? bellyMat : pointMat;
+        const noseMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(st.noseHex), roughness: 0.35 });
+        const earPinkMat = new THREE.MeshStandardMaterial({ color: 0xe6a6ae, roughness: 0.82 });
 
-              applyCatStateToMesh();
-            }, function () {
-              mountFallbackCat();
-            });
-            return;
-          } catch (e) {
-            mountFallbackCat();
-            return;
+        const bodyPivot = new THREE.Group();
+        catRoot.add(bodyPivot);
+
+        // 1. LOFTED ORGANIC TORSO
+        const torsoMesh = new THREE.Mesh(createLoftedBodyGeometry(fluff), furMat);
+        torsoMesh.castShadow = true;
+        torsoMesh.receiveShadow = true;
+        bodyPivot.add(torsoMesh);
+
+        // Soft chest ruff / bib (extra fluffy on Persian, Maine Coon, Ragdoll)
+        if (fluff >= 1.12 || st.coat === 'tuxedo') {
+          const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.13 * fluff, 20, 18), bellyMat);
+          ruff.scale.set(1.05, 0.95, 0.85);
+          ruff.position.set(0, -0.02, 0.24);
+          ruff.castShadow = true;
+          bodyPivot.add(ruff);
+        }
+
+        // 2. NECK & HEAD PIVOT
+        const neckPivot = new THREE.Group();
+        neckPivot.position.set(0, 0.06, 0.25);
+        bodyPivot.add(neckPivot);
+
+        const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.088 * fluff, 0.115 * fluff, 0.16, 20), furMat);
+        neckMesh.position.set(0, 0.04, 0.04);
+        neckMesh.rotation.x = 0.42;
+        neckMesh.castShadow = true;
+        neckPivot.add(neckMesh);
+
+        const headPivot = new THREE.Group();
+        headPivot.position.set(0, 0.12, 0.10);
+        // Real kitten biology: proportionally larger head in newborns & kittens
+        const headScale = isNewborn ? 1.18 : (isNeonatal ? 1.14 : (isKitten ? 1.08 : 1.0));
+        headPivot.scale.setScalar(headScale);
+        neckPivot.add(headPivot);
+
+        // Sculpted Cranium + Cheek Fluff
+        const skull = new THREE.Mesh(new THREE.SphereGeometry(0.145 * Math.min(1.16, fluff), 28, 24), furMat);
+        skull.scale.set(1.06, 0.94, 1.02);
+        skull.castShadow = true;
+        headPivot.add(skull);
+
+        // Cheek jowls / fluff
+        [-1, 1].forEach(side => {
+          const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.082 * fluff, 18, 16), furMat);
+          cheek.scale.set(1.0, 0.82, 0.9);
+          cheek.position.set(side * 0.078, -0.032, 0.052);
+          headPivot.add(cheek);
+        });
+
+        // Sculpted Muzzle, Split Whisker Pads & Chin (flatter for Persian)
+        const snoutLen = st.hasFlatSnout ? 0.095 : 0.135;
+        const muzzleMat = st.coat.includes('Point') ? accentMat : (st.coat === 'tuxedo' ? bellyMat : furMat);
+        const noseBridge = new THREE.Mesh(new THREE.SphereGeometry(0.058, 18, 16), muzzleMat);
+        noseBridge.scale.set(0.9, 0.72, 1.25);
+        noseBridge.position.set(0, -0.015, snoutLen * 0.88);
+        headPivot.add(noseBridge);
+
+        [-1, 1].forEach(side => {
+          const pad = new THREE.Mesh(new THREE.SphereGeometry(0.044, 16, 14), muzzleMat);
+          pad.scale.set(1.08, 0.85, 0.95);
+          pad.position.set(side * 0.032, -0.042, snoutLen);
+          headPivot.add(pad);
+        });
+        const chin = new THREE.Mesh(new THREE.SphereGeometry(0.038, 14, 12), bellyMat);
+        chin.scale.set(1.0, 0.72, 0.9);
+        chin.position.set(0, -0.072, snoutLen * 0.88);
+        headPivot.add(chin);
+
+        // Sculpted Triangular Nose Leather
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.022, 14, 12), noseMat);
+        nose.scale.set(1.18, 0.76, 0.82);
+        nose.position.set(0, -0.018, snoutLen + 0.032);
+        headPivot.add(nose);
+
+        // 12 Fine Translucent 3D Whiskers + Brow Whiskers
+        const whiskerMat = new THREE.LineBasicMaterial({ color: 0xf4f0e8, transparent: true, opacity: 0.62 });
+        [-1, 1].forEach(side => {
+          for (let w = 0; w < 5; w++) {
+            const dy = -0.032 - w * 0.008;
+            const spread = (w - 2) * 0.018;
+            const pts = [
+              new THREE.Vector3(side * 0.042, dy, snoutLen + 0.005),
+              new THREE.Vector3(side * 0.115, dy + spread * 0.4, snoutLen + 0.012),
+              new THREE.Vector3(side * (isNewborn ? 0.14 : 0.21), dy + spread - 0.014, snoutLen - 0.018)
+            ];
+            const curve = new THREE.CatmullRomCurve3(pts);
+            const wLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(8)), whiskerMat);
+            headPivot.add(wLine);
           }
+        });
+
+        // 3. REALISTIC MULTI-LAYER GLOSSY EYES + ARTICULATED EYELIDS
+        const leftIrisCol = isNeonatal || (st.ageDays > 10 && st.ageDays <= 35) ? '#7DD3FC' : st.leftEyeHex;
+        const rightIrisCol = isNeonatal || (st.ageDays > 10 && st.ageDays <= 35) ? '#7DD3FC' : st.rightEyeHex;
+        const pupilW = (st.activity === 'playing' || st.activity === 'zoomies') ? 0.65 : 0.18;
+
+        const leftEyeMat = new THREE.MeshStandardMaterial({
+          map: makeIrisTexture(leftIrisCol, pupilW),
+          roughness: 0.06,
+          metalness: 0.12
+        });
+        const rightEyeMat = new THREE.MeshStandardMaterial({
+          map: makeIrisTexture(rightIrisCol, pupilW),
+          roughness: 0.06,
+          metalness: 0.12
+        });
+
+        const eyeSockets = [];
+        const upperLids = [];
+        [-1, 1].forEach((side, idx) => {
+          const socket = new THREE.Group();
+          socket.position.set(side * 0.058, 0.022, 0.112);
+          socket.rotation.y = side * 0.22;
+          headPivot.add(socket);
+
+          const eyeball = new THREE.Mesh(
+            new THREE.SphereGeometry(0.034, 20, 18),
+            idx === 0 ? leftEyeMat : rightEyeMat
+          );
+          // Rotate so iris faces +Z out of socket
+          eyeball.rotation.y = -Math.PI / 2;
+          socket.add(eyeball);
+
+          // Upper articulated furred eyelid shell (covers eye when closed / newborn / sleeping)
+          const lidGeo = new THREE.SphereGeometry(0.0365, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56);
+          const lid = new THREE.Mesh(lidGeo, muzzleMat);
+          // Rotation X: -0.65 = wide open, +0.92 = fully closed
+          lid.rotation.x = isNewborn ? 0.95 : -0.62;
+          socket.add(lid);
+
+          // Lower rim eyelid for newborn/closed seam realism
+          const lowerLidGeo = new THREE.SphereGeometry(0.036, 16, 10, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.45);
+          const lowerLid = new THREE.Mesh(lowerLidGeo, muzzleMat);
+          socket.add(lowerLid);
+
+          eyeSockets.push(socket);
+          upperLids.push(lid);
+        });
+
+        // 4. BREED-SPECIFIC ARTICULATED EARS (Tiny & Folded Flat on Day 1-10 Newborns!)
+        const ears = [];
+        const earFolded = isNewborn || st.hasFoldedEars;
+        const earH = isNewborn ? 0.065 : (st.breed === 'siamese' ? 0.155 : 0.125);
+        const earR = isNewborn ? 0.042 : 0.056;
+        [-1, 1].forEach(side => {
+          const earPivot = new THREE.Group();
+          earPivot.position.set(side * 0.088, 0.105, 0.005);
+          headPivot.add(earPivot);
+
+          const outerEar = new THREE.Mesh(new THREE.ConeGeometry(earR, earH, 16), pointMat);
+          outerEar.scale.set(1.0, 1.0, 0.62);
+          outerEar.position.y = earH * 0.45;
+          outerEar.castShadow = true;
+          earPivot.add(outerEar);
+
+          const innerEar = new THREE.Mesh(new THREE.ConeGeometry(earR * 0.62, earH * 0.78, 12), earPinkMat);
+          innerEar.scale.set(1.0, 1.0, 0.35);
+          innerEar.position.set(0, earH * 0.42, earR * 0.24);
+          earPivot.add(innerEar);
+
+          // Maine Coon lynx ear tufts (older than 21 days)
+          if (st.hasLynxTufts && st.ageDays > 21) {
+            const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.042, 8), accentMat);
+            tuft.position.y = earH * 0.98;
+            earPivot.add(tuft);
+          }
+
+          if (earFolded) {
+            earPivot.rotation.z = -side * (isNewborn ? 1.25 : 0.78);
+            earPivot.rotation.x = isNewborn ? 0.45 : 0.68;
+          } else {
+            earPivot.rotation.z = -side * 0.24;
+            earPivot.rotation.x = 0.08;
+          }
+          ears.push({ pivot: earPivot, baseZ: earPivot.rotation.z, baseX: earPivot.rotation.x, side });
+        });
+
+        // 5. FOUR ARTICULATED MULTI-JOINT LEGS + SOFT PAWS
+        const legLen = isNewborn ? 0.10 : (isNeonatal ? 0.16 : 0.24);
+        const legRad = isNewborn ? 0.036 : 0.042 * Math.min(1.15, fluff);
+        function makeLeg(x, y, z) {
+          const hip = new THREE.Group();
+          hip.position.set(x, y, z);
+          bodyPivot.add(hip);
+
+          const upper = new THREE.Mesh(new THREE.CapsuleGeometry(legRad, legLen * 0.48, 8, 16), furMat);
+          upper.position.y = -legLen * 0.30;
+          upper.castShadow = true;
+          hip.add(upper);
+
+          const knee = new THREE.Group();
+          knee.position.y = -legLen * 0.56;
+          hip.add(knee);
+
+          const lower = new THREE.Mesh(new THREE.CapsuleGeometry(legRad * 0.80, legLen * 0.46, 8, 16), pawMat);
+          lower.position.y = -legLen * 0.26;
+          lower.castShadow = true;
+          knee.add(lower);
+
+          const paw = new THREE.Mesh(new THREE.SphereGeometry(legRad * 0.96, 14, 12), pawMat);
+          paw.scale.set(1.0, 0.62, 1.32);
+          paw.position.set(0, -legLen * 0.50, 0.025);
+          paw.castShadow = true;
+          knee.add(paw);
+
+          return { hip, knee, paw };
         }
-        mountFallbackCat();
+
+        const legs = {
+          fl: makeLeg(-0.085, -0.05, 0.17),
+          fr: makeLeg(0.085, -0.05, 0.17),
+          bl: makeLeg(-0.095, -0.05, -0.18),
+          br: makeLeg(0.095, -0.05, -0.18)
+        };
+
+        // 6. ARTICULATED 7-BONE PLUSH TAIL
+        const tailSegCount = isNewborn ? 4 : 7;
+        const tailSegLen = isNewborn ? 0.042 : 0.068;
+        const tailBones = [];
+        let parentBone = bodyPivot;
+        for (let i = 0; i < tailSegCount; i++) {
+          const bone = new THREE.Group();
+          if (i === 0) {
+            bone.position.set(0, 0.04, -0.26);
+          } else {
+            bone.position.set(0, 0, -tailSegLen);
+          }
+          const r = (0.036 - i * 0.0028) * fluff;
+          const segMesh = new THREE.Mesh(new THREE.CapsuleGeometry(Math.max(0.015, r), tailSegLen * 0.8, 6, 12), pointMat);
+          segMesh.rotation.x = Math.PI / 2;
+          segMesh.position.z = -tailSegLen * 0.5;
+          segMesh.castShadow = true;
+          bone.add(segMesh);
+          parentBone.add(bone);
+          tailBones.push(bone);
+          parentBone = bone;
+        }
+
+        // 7. WEARABLE 3D CLOTHES ATTACHED DIRECTLY TO TORSO/NECK
+        if (st.clothingId === 'cloth_bandana') {
+          const scarf = new THREE.Mesh(
+            new THREE.TorusGeometry(0.115 * fluff, 0.024, 12, 24),
+            new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.72 })
+          );
+          scarf.rotation.x = Math.PI / 2 + 0.35;
+          scarf.position.set(0, 0.02, 0.04);
+          neckPivot.add(scarf);
+        } else if (st.clothingId === 'cloth_bowtie') {
+          const bm = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
+          const l = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.068, 8), bm);
+          l.rotation.z = -Math.PI / 2; l.position.set(-0.034, -0.02, 0.12);
+          const r = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.068, 8), bm);
+          r.rotation.z = Math.PI / 2; r.position.set(0.034, -0.02, 0.12);
+          neckPivot.add(l, r);
+        } else if (st.clothingId === 'cloth_sweater') {
+          const sw = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.145 * fluff, 0.150 * fluff, 0.34, 24, 1, true),
+            new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.9, side: THREE.DoubleSide })
+          );
+          sw.rotation.x = Math.PI / 2;
+          sw.position.set(0, 0.005, 0.02);
+          bodyPivot.add(sw);
+        } else if (st.clothingId === 'cloth_cape') {
+          const cape = new THREE.Mesh(
+            new THREE.BoxGeometry(0.26, 0.02, 0.40),
+            new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 })
+          );
+          cape.position.set(0, 0.14 * fluff, -0.04);
+          cape.rotation.x = -0.14;
+          bodyPivot.add(cape);
+        }
+
+        // Stand height strictly places paws on y = 0.0!
+        const standHeight = legLen * 1.12 + 0.06;
+
+        rig = {
+          bodyPivot,
+          torsoMesh,
+          neckPivot,
+          headPivot,
+          upperLids,
+          ears,
+          legs,
+          tailBones,
+          standHeight,
+          isNewborn,
+          fluff
+        };
       }
 
-      function mountFallbackCat() {
-        const coatMat = new THREE.MeshStandardMaterial({ color: 0xd98236, roughness: 0.78 });
-        const accMat = new THREE.MeshStandardMaterial({ color: 0xa64f19, roughness: 0.82 });
-        gltfScene = buildFallbackSculptedCat(coatMat, accMat);
-        catBaseHeight = 0.76;
-        catModelHolder.add(gltfScene);
-        applyCatStateToMesh();
-      }
-
-      // Current Cat State synced from Flutter
+      // =====================================================================
+      // 5. STATE MANAGEMENT, ROOM NAVIGATION & REALISTIC CAT BEHAVIORS
+      // =====================================================================
       let state = {
         name: 'Kitten',
         breed: 'persian',
@@ -588,10 +1191,15 @@
         baseHex: '#D98236',
         accentHex: '#A64F19',
         bellyHex: '#F4E4CA',
+        noseHex: '#E2949B',
         leftEyeHex: '#60C5FF',
         rightEyeHex: '#F5A623',
+        fluffFactor: 1.25,
+        hasFoldedEars: false,
+        hasLynxTufts: false,
+        hasFlatSnout: true,
         ageDays: 1,
-        growthScale: 0.58,
+        growthScale: 0.42,
         weakness: 'healthy',
         hunger: 85,
         hydration: 85,
@@ -600,123 +1208,166 @@
         clothingId: '',
         ownedToys: [],
         ownedBeds: [],
-        activity: 'idle',
-        petMode: false
+        activity: 'newbornNest',
+        petMode: false,
+        cameraRoom: 'follow' // 'follow' | 'bedroom' | 'living' | 'kitchen'
       };
 
-      function rebuildClothing(clothingId) {
-        while (clothingHolder.children.length > 0) {
-          clothingHolder.remove(clothingHolder.children[0]);
-        }
-        if (!clothingId) return;
-
-        const h = catBaseHeight;
-        if (clothingId === 'cloth_bandana') {
-          const scarf = new THREE.Mesh(
-            new THREE.TorusGeometry(0.16, 0.032, 12, 24),
-            new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.7 })
-          );
-          scarf.rotation.x = Math.PI / 2;
-          scarf.position.set(0, h * 0.62, 0.16);
-          clothingHolder.add(scarf);
-        } else if (clothingId === 'cloth_bowtie') {
-          const mat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 });
-          const left = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.11, 8), mat);
-          left.rotation.z = -Math.PI / 2;
-          left.position.set(-0.055, h * 0.58, 0.28);
-          const right = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.11, 8), mat);
-          right.rotation.z = Math.PI / 2;
-          right.position.set(0.055, h * 0.58, 0.28);
-          clothingHolder.add(left, right);
-        } else if (clothingId === 'cloth_sweater') {
-          const sweater = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.22, 0.23, 0.34, 20, 1, true),
-            new THREE.MeshStandardMaterial({
-              color: 0x4ade80,
-              roughness: 0.9,
-              side: THREE.DoubleSide
-            })
-          );
-          sweater.rotation.x = Math.PI / 2;
-          sweater.position.set(0, h * 0.45, 0.0);
-          clothingHolder.add(sweater);
-        } else if (clothingId === 'cloth_cape') {
-          const cape = new THREE.Mesh(
-            new THREE.BoxGeometry(0.34, 0.025, 0.48),
-            new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 })
-          );
-          cape.position.set(0, h * 0.66, -0.06);
-          cape.rotation.x = -0.25;
-          clothingHolder.add(cape);
-        }
-      }
-
-      function applyCatStateToMesh() {
-        if (!gltfScene) return;
-
-        // Visible real-time biological growth (framed generously so Day 1 newborn is clearly visible!)
-        const visualScale = 0.62 + (state.growthScale - 0.42) * 0.85;
-        catRoot.scale.setScalar(Math.max(0.58, Math.min(1.22, visualScale)));
-
-        // Natural coat PBR texture + subtle weakness desaturation
-        const coatTex = createCoatTexture(
-          state.coat,
-          state.baseHex,
-          state.accentHex,
-          state.bellyHex
-        );
-        const dull = state.weakness === 'criticalWeakest' ? 0.55 : (state.weakness === 'weak' ? 0.78 : 1.0);
-        const tintColor = new THREE.Color(state.baseHex).lerp(new THREE.Color(0xffffff), 0.35);
-        tintColor.multiplyScalar(dull);
-
-        let eyeMeshIdx = 0;
-        gltfScene.traverse(function (node) {
-          if (!node.isMesh || !node.material) return;
-          const n = (node.name || '').toLowerCase();
-          const mName = (node.material.name || '').toLowerCase();
-          if (n.includes('eye') || mName.includes('eye')) {
-            const eyeHex = state.ageDays <= 10
-              ? state.baseHex
-              : (state.ageDays <= 35 ? '#7DD3FC' : (eyeMeshIdx % 2 === 0 ? state.leftEyeHex : state.rightEyeHex));
-            eyeMeshIdx++;
-            node.material = new THREE.MeshStandardMaterial({
-              color: new THREE.Color(eyeHex),
-              roughness: 0.12,
-              metalness: 0.15
-            });
-          } else {
-            const mats = Array.isArray(node.material) ? node.material : [node.material];
-            const newMats = mats.map(m => {
-              const cloned = m.clone();
-              if (!cloned.map) {
-                cloned.map = coatTex;
-              }
-              cloned.color = tintColor;
-              cloned.roughness = 0.82;
-              cloned.metalness = 0.02;
-              return cloned;
-            });
-            node.material = Array.isArray(node.material) ? newMats : newMats[0];
-          }
-        });
-
-        // Update bowl fill visibility
-        if (foodFillMesh) foodFillMesh.visible = state.hunger > 12;
-        if (waterFillMesh) waterFillMesh.visible = state.hydration > 12;
-
-        rebuildBoughtProps(state.ownedToys, state.ownedBeds);
-        rebuildClothing(state.clothingId);
-
-        // Adjust camera target smoothly to keep cat centered and large
-        const targetY = Math.max(0.24, (catBaseHeight * catRoot.scale.y) * 0.48);
-        controls.target.set(catRoot.position.x * 0.35, targetY, catRoot.position.z * 0.35);
-      }
-
-      // Autonomous Movement & Interactive Petting
-      let catX = 0, catZ = 0, targetX = 0, targetZ = 0, catYaw = 0.35;
+      // Cat world position & floor surface height (0.0 on floor, 0.08 in nest, 0.44 on human couch!)
+      let catX = -3.05, catZ = 0.55, surfaceY = 0.08;
+      let targetX = -3.05, targetZ = 0.55, targetSurfaceY = 0.08;
+      let catYaw = 0.55;
+      let isMovingToTarget = false;
+      let arrivedActivity = 'newbornNest';
       let petPulse = 0;
       let lastPetPostMs = 0;
+      let lastRigSignature = '';
 
+      // Waypoint-aware room travel (routes cleanly through doorways at z = 0.35 when crossing rooms!)
+      let waypoints = [];
+
+      function getRoomIndex(x) {
+        if (x < -1.8) return 0; // Bedroom
+        if (x > 1.8) return 2;  // Kitchen
+        return 1;               // Living Room
+      }
+
+      function setDestination(tx, tz, surfY, onArriveActivity) {
+        targetX = tx;
+        targetZ = tz;
+        targetSurfaceY = surfY;
+        arrivedActivity = onArriveActivity;
+        waypoints = [];
+
+        const rFrom = getRoomIndex(catX);
+        const rTo = getRoomIndex(tx);
+        if (rFrom !== rTo) {
+          // Walk through open doorway(s) at z = 0.35 so cat NEVER clips through walls!
+          if (rFrom === 0 && rTo >= 1) {
+            waypoints.push({ x: -2.05, z: 0.35, y: 0 });
+            waypoints.push({ x: -1.55, z: 0.35, y: 0 });
+          }
+          if (rFrom <= 1 && rTo === 2) {
+            waypoints.push({ x: 1.55, z: 0.35, y: 0 });
+            waypoints.push({ x: 2.05, z: 0.35, y: 0 });
+          }
+          if (rFrom === 2 && rTo <= 1) {
+            waypoints.push({ x: 2.05, z: 0.35, y: 0 });
+            waypoints.push({ x: 1.55, z: 0.35, y: 0 });
+          }
+          if (rFrom >= 1 && rTo === 0) {
+            waypoints.push({ x: -1.55, z: 0.35, y: 0 });
+            waypoints.push({ x: -2.05, z: 0.35, y: 0 });
+          }
+        }
+        waypoints.push({ x: tx, z: tz, y: surfY });
+        isMovingToTarget = true;
+      }
+
+      function pickDestinationForActivity(act, instantSnap) {
+        // Real Day 1-10 newborn stays curled inside the warm Bedroom nesting basket!
+        if (state.ageDays <= 10) {
+          catX = -3.05; catZ = 0.55; surfaceY = 0.08;
+          waypoints = [];
+          isMovingToTarget = false;
+          arrivedActivity = state.weakness === 'criticalWeakest' ? 'weak' : 'newbornNest';
+          return;
+        }
+
+        // Day 11-21 neonatal stays near the bedroom rug/nest
+        if (state.ageDays <= 21) {
+          const spots = [
+            { x: -3.05, z: 0.55, y: 0.08 },
+            { x: -3.45, z: 0.85, y: 0.0 },
+            { x: -2.65, z: 0.20, y: 0.0 }
+          ];
+          const sp = spots[Math.floor(Math.random() * spots.length)];
+          if (instantSnap) {
+            catX = sp.x; catZ = sp.z; surfaceY = sp.y;
+            waypoints = []; isMovingToTarget = false; arrivedActivity = act;
+          } else {
+            setDestination(sp.x, sp.z, sp.y, act);
+          }
+          return;
+        }
+
+        let tx = 0, tz = 0.35, ty = 0.0;
+        if (act === 'eating') {
+          tx = 2.44; tz = -0.02; ty = 0.0;
+        } else if (act === 'drinking') {
+          tx = 2.86; tz = -0.02; ty = 0.0;
+        } else if (act === 'sleeping') {
+          // Sleep on human couch cushion (Day 35+), bought cat bed, or bedroom rug!
+          const choices = [
+            { x: -3.45, z: 0.80, y: 0.0 },
+            { x: -0.45, z: 0.45, y: 0.0 }
+          ];
+          if (state.ageDays >= 35) choices.push({ x: 0.15, z: -1.45, y: 0.44 }); // ON HUMAN COUCH!
+          if (state.ownedBeds && state.ownedBeds.length > 0) choices.push({ x: -2.38, z: 1.32, y: 0.08 });
+          const ch = choices[Math.floor(Math.random() * choices.length)];
+          tx = ch.x; tz = ch.z; ty = ch.y;
+        } else if (act === 'sitting' || act === 'grooming') {
+          const choices = [
+            { x: 0.25, z: 0.55, y: 0.0 },
+            { x: -0.65, z: 0.65, y: 0.0 },
+            { x: -3.20, z: 0.90, y: 0.0 },
+            { x: 3.15, z: 0.65, y: 0.0 }
+          ];
+          if (state.ageDays >= 35) choices.push({ x: -0.35, z: -1.45, y: 0.44 }); // SITTING ON HUMAN COUCH!
+          const ch = choices[Math.floor(Math.random() * choices.length)];
+          tx = ch.x; tz = ch.z; ty = ch.y;
+        } else if (act === 'playing') {
+          tx = 0.25; tz = 0.68; ty = 0.0;
+        } else if (act === 'walking') {
+          const spots = [
+            { x: -3.15, z: 0.45, y: 0.0 },
+            { x: 0.40, z: 0.50, y: 0.0 },
+            { x: 3.05, z: 0.35, y: 0.0 },
+            { x: -0.75, z: 0.85, y: 0.0 }
+          ];
+          const ch = spots[Math.floor(Math.random() * spots.length)];
+          tx = ch.x; tz = ch.z; ty = ch.y;
+        } else {
+          tx = 0.0; tz = 0.45; ty = 0.0;
+        }
+
+        if (instantSnap) {
+          catX = tx; catZ = tz; surfaceY = ty;
+          waypoints = [];
+          isMovingToTarget = false;
+          arrivedActivity = act === 'walking' ? 'sitting' : act;
+        } else {
+          setDestination(tx, tz, ty, act === 'walking' ? 'sitting' : act);
+        }
+      }
+
+      function applyStateUpdate(isFirstSync) {
+        const rigSig = [
+          state.breed, state.coat, state.baseHex, state.accentHex,
+          state.leftEyeHex, state.rightEyeHex, state.ageDays <= 10 ? 'nb' : (state.ageDays <= 35 ? 'bb' : 'ad'),
+          state.clothingId, state.weakness, state.activity === 'playing' || state.activity === 'zoomies'
+        ].join('|');
+
+        if (rigSig !== lastRigSignature || !rig) {
+          lastRigSignature = rigSig;
+          buildCatRig(state);
+        }
+
+        // True biological growth scale (Day 1 = 0.46 tiny newborn -> Day 180+ = 1.0 full adult)
+        const scale = Math.max(0.45, Math.min(1.18, state.growthScale));
+        catRoot.scale.setScalar(scale);
+
+        if (foodFillMesh) foodFillMesh.visible = state.hunger > 12;
+        if (waterFillMesh) waterFillMesh.visible = state.hydration > 12;
+        rebuildBoughtProps(state.ownedToys, state.ownedBeds);
+
+        controls.enabled = !state.petMode;
+        pickDestinationForActivity(state.activity, isFirstSync);
+      }
+
+      // =====================================================================
+      // 6. INTERACTIVE PETTING & CAMERA ROOM SWITCHING
+      // =====================================================================
       function spawnFX(clientX, clientY, text, color) {
         const el = document.createElement('div');
         el.className = 'float-fx';
@@ -731,14 +1382,10 @@
       function triggerPet(clientX, clientY) {
         petPulse = 1.0;
         const isCrit = state.weakness === 'criticalWeakest';
-        spawnFX(
-          clientX,
-          clientY,
-          isCrit ? '♥' : (Math.random() > 0.45 ? '♥' : 'PURR'),
-          isCrit ? '#EF4444' : '#4ADE80'
-        );
+        const txt = state.ageDays <= 10 ? 'mew ♥' : (isCrit ? '♥' : (Math.random() > 0.45 ? '♥' : 'PURR'));
+        spawnFX(clientX, clientY, txt, isCrit ? '#EF4444' : '#4ADE80');
         const now = Date.now();
-        if (now - lastPetPostMs > 1800) {
+        if (now - lastPetPostMs > 1600) {
           lastPetPostMs = now;
           if (window.KineticCatChannel) {
             window.KineticCatChannel.postMessage('pet');
@@ -756,60 +1403,52 @@
           controls.enabled = true;
         }
       });
-
       renderer.domElement.addEventListener('pointermove', (e) => {
         if (state.petMode && e.buttons > 0 && Math.random() < 0.22) {
           triggerPet(e.clientX, e.clientY);
         }
       });
-
       renderer.domElement.addEventListener('pointerup', (e) => {
         if (!state.petMode && pointerDownPos) {
-          const dx = e.clientX - pointerDownPos.x;
-          const dy = e.clientY - pointerDownPos.y;
-          if (Math.hypot(dx, dy) < 12) {
+          if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) < 12) {
             triggerPet(e.clientX, e.clientY);
           }
         }
         pointerDownPos = null;
       });
 
-      // Flutter -> JS state bridge
+      let firstSyncDone = false;
       window.updateCatState = function (jsonStr) {
         try {
           const incoming = JSON.parse(jsonStr);
-          const prevActivity = state.activity;
           state = Object.assign({}, state, incoming);
-          controls.enabled = !state.petMode;
-          if (state.activity !== prevActivity) {
-            if (state.activity === 'sleeping' && state.ownedBeds.length > 0) {
-              targetX = -0.95; targetZ = -0.60;
-            } else if (state.activity === 'eating') {
-              targetX = 0.65; targetZ = -0.45;
-            } else if (state.activity === 'drinking') {
-              targetX = 0.78; targetZ = -0.05;
-            } else if (state.activity === 'playing') {
-              targetX = 0.35; targetZ = 0.55;
-            } else if (state.activity === 'weak') {
-              targetX = 0; targetZ = 0;
-            } else {
-              targetX = (Math.random() - 0.5) * 0.7;
-              targetZ = (Math.random() - 0.5) * 0.6;
-            }
-          }
-          applyCatStateToMesh();
+          applyStateUpdate(!firstSyncDone);
+          firstSyncDone = true;
         } catch (err) {}
       };
 
       window.triggerPetFromFlutter = function () {
-        triggerPet(window.innerWidth * 0.5, window.innerHeight * 0.42);
+        triggerPet(window.innerWidth * 0.5, window.innerHeight * 0.45);
       };
 
-      window.resetCamera = function () {
-        camera.position.set(1.25, 1.02, 2.05);
-        controls.target.set(0, 0.36, 0);
-        controls.update();
+      window.setCameraRoom = function (room) {
+        state.cameraRoom = room;
+        if (room === 'bedroom') {
+          desiredCamPos.set(-2.9, 1.55, 2.55);
+          desiredTarget.set(-3.4, 0.35, -0.15);
+        } else if (room === 'living') {
+          desiredCamPos.set(0.3, 1.65, 2.75);
+          desiredTarget.set(0.0, 0.42, -0.35);
+        } else if (room === 'kitchen') {
+          desiredCamPos.set(3.2, 1.65, 2.55);
+          desiredTarget.set(3.4, 0.40, -0.35);
+        }
+        cameraLerpTimer = 1.1;
       };
+
+      const desiredCamPos = new THREE.Vector3(-2.6, 1.25, 2.05);
+      const desiredTarget = new THREE.Vector3(-3.05, 0.22, 0.55);
+      let cameraLerpTimer = 0.0;
 
       window.addEventListener('resize', () => {
         const w = Math.max(1, window.innerWidth);
@@ -819,78 +1458,237 @@
         renderer.setSize(w, h);
       });
 
+      // =====================================================================
+      // 7. REAL-TIME ANIMATION LOOP (POSTURE ENGINE + EXACT FLOOR CONTACT!)
+      // =====================================================================
       const clock = new THREE.Clock();
+
       function animate() {
         requestAnimationFrame(animate);
         const dt = Math.min(clock.getDelta(), 0.05);
         const t = clock.elapsedTime;
 
-        if (mixer) {
-          const speed = state.activity === 'zoomies' ? 2.2 : (state.activity === 'weak' ? 0.35 : 1.0);
-          mixer.update(dt * speed);
-        }
+        if (rig) {
+          const activePose = isMovingToTarget ? 'walking' : arrivedActivity;
+          const isNewborn = rig.isNewborn;
 
-        // Autonomous feline motion in 3D room
-        if (state.activity === 'zoomies') {
-          const nx = Math.sin(t * 2.6) * 0.85;
-          const nz = Math.sin(t * 5.2) * 0.52;
-          catYaw = Math.atan2(nx - catX, nz - catZ);
-          catX = nx;
-          catZ = nz;
-          catModelHolder.position.y = Math.abs(Math.sin(t * 12)) * 0.14;
-        } else {
-          const dx = targetX - catX;
-          const dz = targetZ - catZ;
-          const dist = Math.hypot(dx, dz);
-          if (dist > 0.03) {
-            const spd = state.activity === 'weak' ? 0.25 : 0.65;
-            const step = Math.min(dist, spd * dt);
-            catX += (dx / dist) * step;
-            catZ += (dz / dist) * step;
-            catYaw = Math.atan2(dx, dz);
+          // --- MOVEMENT STEP ---
+          if (state.activity === 'zoomies' && !isNewborn && state.ageDays > 21) {
+            isMovingToTarget = false;
+            surfaceY = 0.0;
+            const nx = Math.sin(t * 2.2) * 1.45;
+            const nz = 0.45 + Math.sin(t * 4.4) * 0.55;
+            catYaw = Math.atan2(nx - catX, nz - catZ);
+            catX = nx; catZ = nz;
+          } else if (isMovingToTarget && waypoints.length > 0) {
+            const wp = waypoints[0];
+            const dx = wp.x - catX;
+            const dz = wp.z - catZ;
+            const dist = Math.hypot(dx, dz);
+            const spd = state.ageDays <= 21 ? 0.28 : (state.weakness === 'weak' ? 0.32 : 0.78);
+            if (dist < 0.05) {
+              catX = wp.x; catZ = wp.z;
+              surfaceY += (wp.y - surfaceY) * 0.45;
+              waypoints.shift();
+              if (waypoints.length === 0) {
+                surfaceY = targetSurfaceY;
+                isMovingToTarget = false;
+                if (arrivedActivity === 'eating' || arrivedActivity === 'drinking') {
+                  catYaw = Math.PI; // face bowls at z = -0.35
+                }
+              }
+            } else {
+              const step = Math.min(dist, spd * dt);
+              catX += (dx / dist) * step;
+              catZ += (dz / dist) * step;
+              surfaceY += (wp.y - surfaceY) * Math.min(1, dt * 6);
+              catYaw = Math.atan2(dx, dz);
+            }
           }
-          catModelHolder.position.y = petPulse > 0 ? Math.sin(t * 14) * 0.035 * petPulse : 0;
+
+          // Smoothly rotate cat toward facing angle
+          let yawDiff = catYaw - catRoot.rotation.y;
+          while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+          while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+          catRoot.rotation.y += yawDiff * Math.min(1, dt * 7);
+
+          const shiver = state.weakness === 'criticalWeakest' ? Math.sin(t * 24) * 0.008 : 0;
+          catRoot.position.set(catX + shiver, surfaceY, catZ);
+
+          // --- REALISTIC FELINE POSTURE ENGINE ---
+          const breath = Math.sin(t * (activePose === 'weak' ? 1.5 : 2.6)) * 0.018;
+          const blink = (t % 4.6) > 4.42;
+
+          // Reset base joint rotations cleanly before applying current posture
+          const bp = rig.bodyPivot;
+          const np = rig.neckPivot;
+          const hp = rig.headPivot;
+          const L = rig.legs;
+
+          const curPose = (state.activity === 'zoomies' && !isNewborn && state.ageDays > 21) ? 'zoomies' : activePose;
+
+          if (curPose === 'newbornNest' || curPose === 'sleeping' || curPose === 'weak') {
+            // CURLED SLEEPING / NEWBORN / WEAK LOAF — belly rests directly on nest/floor/couch!
+            bp.position.set(0, 0.125 + breath * 0.5, 0);
+            bp.rotation.set(0.05, 0, curPose === 'newbornNest' ? 0.14 : 0.08);
+            np.rotation.set(0.45, 0.35, 0);
+            hp.rotation.set(0.28 + Math.sin(t * 1.4) * 0.04, 0.25 + petPulse * Math.sin(t * 7) * 0.15, 0.18);
+
+            // Tuck all 4 legs neatly under body
+            L.fl.hip.rotation.set(-1.15, 0, 0.15); L.fl.knee.rotation.set(1.35, 0, 0);
+            L.fr.hip.rotation.set(-1.15, 0, -0.15); L.fr.knee.rotation.set(1.35, 0, 0);
+            L.bl.hip.rotation.set(1.15, 0, 0.18); L.bl.knee.rotation.set(-1.25, 0, 0);
+            L.br.hip.rotation.set(1.15, 0, -0.18); L.br.knee.rotation.set(-1.25, 0, 0);
+
+            // Curl tail around body
+            rig.tailBones.forEach((b, idx) => {
+              b.rotation.set(-0.08, 0.42 + idx * 0.05, 0);
+            });
+          } else if (curPose === 'sitting' || curPose === 'grooming' || curPose === 'purring') {
+            // AWAKE SITTING UPRIGHT — haunches on floor/couch, front legs straight & grounded!
+            bp.position.set(0, rig.standHeight * 0.72 + breath * 0.4, 0);
+            bp.rotation.set(-0.42, 0, 0); // tilted upright feline sitting posture!
+            np.rotation.set(0.32, 0, 0);
+            hp.rotation.set(
+              0.12 + (curPose === 'grooming' ? 0.28 + Math.sin(t * 6.5) * 0.12 : Math.sin(t * 0.9) * 0.06),
+              Math.sin(t * 0.7) * 0.24,
+              petPulse * Math.sin(t * 6) * 0.12
+            );
+
+            // Front legs straight vertical down to floor; right paw lifts to face when grooming!
+            L.fl.hip.rotation.set(0.42, 0, 0); L.fl.knee.rotation.set(0, 0, 0);
+            if (curPose === 'grooming') {
+              L.fr.hip.rotation.set(-0.85, -0.25, -0.18);
+              L.fr.knee.rotation.set(-0.75 + Math.sin(t * 6.5) * 0.2, 0, 0);
+            } else {
+              L.fr.hip.rotation.set(0.42, 0, 0); L.fr.knee.rotation.set(0, 0, 0);
+            }
+            // Hind legs folded comfortably beneath haunches
+            L.bl.hip.rotation.set(0.95, 0, 0.12); L.bl.knee.rotation.set(-1.15, 0, 0);
+            L.br.hip.rotation.set(0.95, 0, -0.12); L.br.knee.rotation.set(-1.15, 0, 0);
+
+            // Gentle tail swish around paws
+            rig.tailBones.forEach((b, idx) => {
+              b.rotation.set(0.10, 0.28 + Math.sin(t * 2.2 + idx * 0.35) * 0.12, 0);
+            });
+          } else if (curPose === 'eating' || curPose === 'drinking') {
+            // CROUCHED AT KITCHEN BOWLS — head lowered right into bowl!
+            bp.position.set(0, rig.standHeight * 0.76, 0);
+            bp.rotation.set(0.18, 0, 0);
+            np.rotation.set(0.52, 0, 0);
+            hp.rotation.set(0.42 + Math.sin(t * 7.5) * 0.10, 0, 0);
+
+            L.fl.hip.rotation.set(-0.22, 0, 0); L.fl.knee.rotation.set(0.28, 0, 0);
+            L.fr.hip.rotation.set(-0.22, 0, 0); L.fr.knee.rotation.set(0.28, 0, 0);
+            L.bl.hip.rotation.set(0.52, 0, 0); L.bl.knee.rotation.set(-0.58, 0, 0);
+            L.br.hip.rotation.set(0.52, 0, 0); L.br.knee.rotation.set(-0.58, 0, 0);
+
+            rig.tailBones.forEach((b, idx) => {
+              b.rotation.set(0.14, Math.sin(t * 2.5 + idx * 0.4) * 0.08, 0);
+            });
+          } else if (curPose === 'playing') {
+            // PLAYFUL POUNCE CROUCH — front low, hind high, batting paw!
+            bp.position.set(0, rig.standHeight * 0.84 + Math.abs(Math.sin(t * 6)) * 0.04, 0);
+            bp.rotation.set(0.22, 0, 0);
+            np.rotation.set(-0.22, 0, 0);
+            hp.rotation.set(0.05, Math.sin(t * 3.5) * 0.28, 0);
+
+            L.fl.hip.rotation.set(-0.45, 0, 0); L.fl.knee.rotation.set(0.45, 0, 0);
+            L.fr.hip.rotation.set(-1.1 + Math.sin(t * 9) * 0.35, 0, 0); L.fr.knee.rotation.set(-0.2, 0, 0);
+            L.bl.hip.rotation.set(0.28, 0, 0); L.bl.knee.rotation.set(-0.32, 0, 0);
+            L.br.hip.rotation.set(0.28, 0, 0); L.br.knee.rotation.set(-0.32, 0, 0);
+
+            rig.tailBones.forEach((b, idx) => {
+              b.rotation.set(0.25, Math.sin(t * 7 + idx * 0.5) * 0.22, 0);
+            });
+          } else {
+            // WALKING OR ZOOMIES — Smooth 4-beat grounded gait ONLY while moving!
+            const freq = curPose === 'zoomies' ? 14.0 : 6.8;
+            const amp = curPose === 'zoomies' ? 0.65 : 0.38;
+            const stride = Math.sin(t * freq) * amp;
+            const hop = curPose === 'zoomies' ? Math.abs(Math.sin(t * freq)) * 0.08 : Math.abs(Math.sin(t * freq)) * 0.014;
+
+            bp.position.set(0, rig.standHeight + hop, 0);
+            bp.rotation.set(curPose === 'zoomies' ? -0.05 : 0, 0, Math.sin(t * freq) * 0.03);
+            np.rotation.set(-0.08, 0, 0);
+            hp.rotation.set(0.06, Math.sin(t * 1.6) * 0.10, 0);
+
+            L.fl.hip.rotation.set(stride, 0, 0); L.fl.knee.rotation.set(Math.max(0, -stride * 0.6), 0, 0);
+            L.br.hip.rotation.set(stride, 0, 0); L.br.knee.rotation.set(Math.min(0, stride * 0.5), 0, 0);
+            L.fr.hip.rotation.set(-stride, 0, 0); L.fr.knee.rotation.set(Math.max(0, stride * 0.6), 0, 0);
+            L.bl.hip.rotation.set(-stride, 0, 0); L.bl.knee.rotation.set(Math.min(0, -stride * 0.5), 0, 0);
+
+            // Happy question-mark upright tail while walking/zoomies
+            rig.tailBones.forEach((b, idx) => {
+              b.rotation.set(idx < 3 ? 0.32 : -0.08, Math.sin(t * 4 + idx * 0.4) * 0.14, 0);
+            });
+          }
+
+          // Subtle breathing torso swell
+          rig.torsoMesh.scale.set(1.0 + breath * 0.6, 1.0 + breath, 1.0);
+
+          // Eyelid animation: ALWAYS closed for Day 1-10 newborns, sleeping, weak, blink, or happy purr!
+          const eyesShut = isNewborn || curPose === 'sleeping' || curPose === 'newbornNest' ||
+            state.weakness === 'criticalWeakest' || blink || petPulse > 0.35;
+          const targetLid = eyesShut ? 0.94 : -0.62;
+          rig.upperLids.forEach(lid => {
+            lid.rotation.x += (targetLid - lid.rotation.x) * Math.min(1, dt * 16);
+          });
+
+          // Occasional realistic ear twitch
+          const earTwitch = ((t % 5.8) > 5.65 && !isNewborn) ? Math.sin(t * 45) * 0.16 : 0;
+          rig.ears.forEach((e, i) => {
+            e.pivot.rotation.z = e.baseZ + (i === 0 ? earTwitch : 0);
+          });
         }
 
-        // Breathing, Sleeping Curl, Weak Droop & Shiver
-        const breath = 1.0 + Math.sin(t * (state.activity === 'weak' ? 1.5 : 2.8)) * 0.024;
-        const sleepFlatten = state.activity === 'sleeping' ? 0.78 : (state.activity === 'weak' ? 0.84 : 1.0);
-        catModelHolder.scale.set(1.0 + petPulse * 0.05, breath * sleepFlatten, 1.0);
+        if (petPulse > 0) petPulse = Math.max(0, petPulse - dt * 1.15);
 
-        const shiver = state.weakness === 'criticalWeakest' ? Math.sin(t * 26) * 0.012 : 0;
-        catRoot.position.set(catX + shiver, 0, catZ);
-        catRoot.rotation.y += (catYaw - catRoot.rotation.y) * Math.min(1, dt * 6);
-
-        if (petPulse > 0) {
-          petPulse = Math.max(0, petPulse - dt * 1.3);
-        }
-
-        // Critical Alert Ring Pulse
+        // Critical weakness pulse
         if (state.weakness === 'criticalWeakest') {
           alertRing.material.opacity = 0.35 + 0.45 * Math.abs(Math.sin(t * 3.5));
         } else {
-          alertRing.material.opacity = 0.0;
+          alertRing.material.opacity = 0;
         }
 
-        // Animate Toys
-        if (yarnBallMesh && state.activity === 'playing') {
-          yarnBallMesh.position.x = 0.58 + Math.sin(t * 4) * 0.18;
-          yarnBallMesh.rotation.z = -t * 3;
+        // Toy animations
+        if (yarnBallMesh && (arrivedActivity === 'playing' || state.activity === 'playing')) {
+          yarnBallMesh.position.x = 0.68 + Math.sin(t * 4.5) * 0.16;
+          yarnBallMesh.rotation.z = -t * 3.2;
         }
-        if (mouseMesh && state.activity === 'playing') {
-          mouseMesh.position.x = -0.36 + Math.cos(t * 3.2) * 0.16;
-          mouseMesh.rotation.y = Math.sin(t * 3.2);
+        if (mouseMesh && (arrivedActivity === 'playing' || state.activity === 'playing')) {
+          mouseMesh.position.x = -0.62 + Math.cos(t * 3.6) * 0.14;
         }
         if (laserDotMesh) {
-          laserDotMesh.position.x = Math.sin(t * 2.8) * 0.78;
-          laserDotMesh.position.z = Math.cos(t * 2.1) * 0.65;
+          laserDotMesh.position.x = Math.sin(t * 2.5) * 0.95;
+          laserDotMesh.position.z = 0.45 + Math.cos(t * 1.9) * 0.55;
+        }
+
+        // Camera Follow Mode OR Smooth Room Transition
+        if (state.cameraRoom === 'follow') {
+          const camH = state.ageDays <= 10 ? 0.95 : 1.35;
+          const camDistZ = state.ageDays <= 10 ? 1.25 : 2.15;
+          const lookY = surfaceY + (state.ageDays <= 10 ? 0.12 : 0.28);
+          controls.target.lerp(new THREE.Vector3(catX, lookY, catZ), Math.min(1, dt * 3.2));
+          if (cameraLerpTimer > 0 || !controls.enabled) {
+            camera.position.lerp(new THREE.Vector3(catX + 0.55, camH, catZ + camDistZ), Math.min(1, dt * 2.5));
+            cameraLerpTimer = Math.max(0, cameraLerpTimer - dt);
+          }
+        } else if (cameraLerpTimer > 0) {
+          camera.position.lerp(desiredCamPos, Math.min(1, dt * 4.2));
+          controls.target.lerp(desiredTarget, Math.min(1, dt * 4.2));
+          cameraLerpTimer = Math.max(0, cameraLerpTimer - dt);
         }
 
         controls.update();
         renderer.render(scene, camera);
       }
 
-      loadCatMesh();
+      // Initialize default view nicely framed on Day-1 Bedroom Nest
+      buildCatRig(state);
+      camera.position.set(-2.35, 0.92, 1.72);
+      controls.target.set(-3.05, 0.16, 0.55);
+      controls.update();
       animate();
     })();
   </script>

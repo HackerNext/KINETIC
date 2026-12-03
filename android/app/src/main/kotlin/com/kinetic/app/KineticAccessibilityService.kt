@@ -46,6 +46,8 @@ class KineticAccessibilityService : AccessibilityService() {
     private var lastForegroundPackage: String = ""
     private var lastSurgicalBackElapsed: Long = 0L
     private var lastTamperHomeElapsed: Long = 0L
+    private var serviceConnectedElapsedMs: Long = 0L
+    private var pendingBounceHomeRunnable: Runnable? = null
     private var overlayTickRunnable: Runnable? = null
     private var breatheAnimator: ValueAnimator? = null
     private val autoEjectRunnables = mutableMapOf<String, Runnable>()
@@ -65,6 +67,7 @@ class KineticAccessibilityService : AccessibilityService() {
         prefs = KineticPrefs(applicationContext)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         cacheLauncherPackages()
+        serviceConnectedElapsedMs = SystemClock.elapsedRealtime()
         isRunning = true
         mainHandler.post(heartbeatRunnable)
     }
@@ -101,6 +104,8 @@ class KineticAccessibilityService : AccessibilityService() {
         // CRITICAL FIX: Ignore events emitted by our own Accessibility Overlay!
         // Only dismiss an active overlay when the user actually navigates to KINETIC's MainActivity.
         if (pkg == applicationContext.packageName) {
+            pendingBounceHomeRunnable?.let { mainHandler.removeCallbacks(it) }
+            pendingBounceHomeRunnable = null
             if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
                 cls.contains("MainActivity")
             ) {
@@ -360,12 +365,22 @@ class KineticAccessibilityService : AccessibilityService() {
 
     // --- SETTINGS & UNINSTALL TAMPER GUARD ---
     private fun checkLauncherUninstallDialog(event: AccessibilityEvent): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - serviceConnectedElapsedMs < 3000L) return false
+        val activePkg = rootInActiveWindow?.packageName?.toString() ?: ""
+        if (activePkg == applicationContext.packageName) return false
+
         val tamper = prefs.getTamperConfig()
         val focus = prefs.getFocusSession()
         val vault = prefs.getVaultLock()
         if (!tamper.blockForceStopUninstall && !focus.active && !vault.active) return false
 
-        val text = collectAllScreenText(event)
+        // Only inspect actual popups / dialogs on the launcher, never the normal app drawer or home screen
+        val cls = (event.className?.toString() ?: "").lowercase(Locale.US)
+        val isDialogLike = cls.contains("dialog") || cls.contains("popup") || cls.contains("alert") || cls.contains("sheet")
+        if (!isDialogLike) return false
+
+        val text = collectActiveWindowText(event)
         if (text.contains("kinetic") &&
             (text.contains("uninstall") || text.contains("remove app") || text.contains("delete app"))
         ) {
@@ -376,6 +391,15 @@ class KineticAccessibilityService : AccessibilityService() {
     }
 
     private fun checkTamperGuard(pkg: String, event: AccessibilityEvent): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        // Grace period right after enabling Accessibility so the user isn't kicked into a closing loop
+        if (now - serviceConnectedElapsedMs < 3000L) return false
+
+        // Verify KINETIC itself is NOT the active foreground window (prevents stale Settings events from closing KINETIC!)
+        val activePkg = rootInActiveWindow?.packageName?.toString() ?: ""
+        if (activePkg == applicationContext.packageName) return false
+        if (activePkg.isNotEmpty() && !isSettingsOrInstaller(activePkg)) return false
+
         val tamper = prefs.getTamperConfig()
         val focus = prefs.getFocusSession()
         val vault = prefs.getVaultLock()
@@ -396,7 +420,7 @@ class KineticAccessibilityService : AccessibilityService() {
 
         if (!anyGuardEnabled) return false
 
-        val screenText = collectAllScreenText(event)
+        val screenText = collectActiveWindowText(event)
         val lowerPkg = pkg.lowercase(Locale.US)
         val lowerCls = (event.className?.toString() ?: "").lowercase(Locale.US)
 
@@ -458,13 +482,24 @@ class KineticAccessibilityService : AccessibilityService() {
 
     private fun bounceTamper() {
         val now = SystemClock.elapsedRealtime()
-        if (now - lastTamperHomeElapsed < 350L) return
+        if (now - lastTamperHomeElapsed < 500L) return
+        val activePkg = rootInActiveWindow?.packageName?.toString() ?: ""
+        if (activePkg == applicationContext.packageName) return
+
         lastTamperHomeElapsed = now
         removeActiveOverlay()
         performGlobalAction(GLOBAL_ACTION_BACK)
-        mainHandler.postDelayed({
-            performGlobalAction(GLOBAL_ACTION_HOME)
-        }, 80L)
+        pendingBounceHomeRunnable?.let { mainHandler.removeCallbacks(it) }
+        val homeTask = Runnable {
+            val currentTop = rootInActiveWindow?.packageName?.toString() ?: ""
+            if (currentTop != applicationContext.packageName &&
+                (currentTop.isEmpty() || isSettingsOrInstaller(currentTop) || launcherPackages.contains(currentTop))
+            ) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+        }
+        pendingBounceHomeRunnable = homeTask
+        mainHandler.postDelayed(homeTask, 90L)
     }
 
     private fun checkSplitScreenGuard() {
@@ -486,7 +521,7 @@ class KineticAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun collectAllScreenText(event: AccessibilityEvent): String {
+    private fun collectActiveWindowText(event: AccessibilityEvent): String {
         val sb = StringBuilder()
         event.text?.forEach { sb.append(it).append(' ') }
         event.contentDescription?.let { sb.append(it).append(' ') }
@@ -503,13 +538,18 @@ class KineticAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Scan active window root
-        walk(rootInActiveWindow, 0)
+        val root = rootInActiveWindow
+        if (root != null && root.packageName?.toString() != applicationContext.packageName) {
+            walk(root, 0)
+        }
 
-        // Also scan all interactive windows (catches OEM dialogs, bottom sheets, and split panes)
+        // Only scan other windows if they belong to the same system/settings package (never KINETIC!)
+        val eventPkg = event.packageName?.toString() ?: ""
         windows?.forEach { win ->
-            if (visited <= 320 && win.root != null) {
-                walk(win.root, 0)
+            val wRoot = win.root
+            val wPkg = wRoot?.packageName?.toString() ?: ""
+            if (visited <= 320 && wRoot != null && wPkg == eventPkg && wPkg != applicationContext.packageName) {
+                walk(wRoot, 0)
             }
         }
 

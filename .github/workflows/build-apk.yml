@@ -26,65 +26,13 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Bundle Offline WebGL Three.js Engine & Real Sculpted 3D Cat GLB
+      - name: Bundle Offline WebGL Three.js Engine
         run: |
           mkdir -p assets/cat3d
-
-          # 1. Bundle Three.js r147 UMD + GLTFLoader + OrbitControls locally for 100% offline WebGL
           curl -fsSL "https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js" -o assets/cat3d/three.min.js \
             || curl -fsSL "https://unpkg.com/three@0.147.0/build/three.min.js" -o assets/cat3d/three.min.js
-          curl -fsSL "https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js" -o assets/cat3d/GLTFLoader.js \
-            || curl -fsSL "https://unpkg.com/three@0.147.0/examples/js/loaders/GLTFLoader.js" -o assets/cat3d/GLTFLoader.js
           curl -fsSL "https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js" -o assets/cat3d/OrbitControls.js \
             || curl -fsSL "https://unpkg.com/three@0.147.0/examples/js/controls/OrbitControls.js" -o assets/cat3d/OrbitControls.js
-
-          # 2. Download real sculpted CC-BY 3D cat GLB (with fallback mirror) & wrap as offline JS module
-          python3 - << 'PYEOF'
-          import base64, json, urllib.request
-
-          def fetch_valid_glb(url):
-              req = urllib.request.Request(url, headers={"User-Agent": "KINETIC-Builder/1.0"})
-              with urllib.request.urlopen(req, timeout=30) as r:
-                  data = r.read()
-              if len(data) > 20000 and data[:4] == b"glTF":
-                  return data
-              return None
-
-          glb_bytes = None
-          # Primary: Mesh2Motion public CC-BY sculpted 3D cat (David Revoy)
-          try:
-              glb_bytes = fetch_valid_glb("https://app.mesh2motion.org/models-variation/fox/cat.glb")
-          except Exception as e:
-              print("Primary GLB mirror skipped:", e)
-
-          # Fallback: DevTakao animated 3D cat GLB (CC-BY-4.0 Omabuarts Studio)
-          if glb_bytes is None:
-              try:
-                  req = urllib.request.Request(
-                      "https://api.github.com/repos/DevTakao/threejs-cat/contents/assets/models",
-                      headers={"User-Agent": "KINETIC-Builder/1.0"}
-                  )
-                  with urllib.request.urlopen(req, timeout=20) as r:
-                      items = json.loads(r.read().decode("utf-8"))
-                  for item in items:
-                      dl = item.get("download_url") or ""
-                      if dl.lower().endswith(".glb"):
-                          glb_bytes = fetch_valid_glb(dl)
-                          if glb_bytes:
-                              break
-              except Exception as e:
-                  print("Fallback GLB mirror skipped:", e)
-
-          if glb_bytes:
-              b64 = base64.b64encode(glb_bytes).decode("ascii")
-              with open("assets/cat3d/cat_model_b64.js", "w", encoding="utf-8") as f:
-                  f.write(f'window.CAT_GLB_B64 = "{b64}";\n')
-              print(f"Bundled real 3D Cat GLB offline ({len(glb_bytes)} bytes)!")
-          else:
-              with open("assets/cat3d/cat_model_b64.js", "w", encoding="utf-8") as f:
-                  f.write('window.CAT_GLB_B64 = "";\n')
-              print("Warning: GLB mirrors unavailable; using procedural Three.js fallback.")
-          PYEOF
 
       - name: Scaffold Gradle wrapper only (preserve custom KINETIC icons)
         run: |

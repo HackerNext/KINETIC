@@ -23,7 +23,7 @@ class Cat3DViewport extends StatefulWidget {
     required this.ownedToys,
     required this.ownedBeds,
     this.onPetted,
-    this.height = 340,
+    this.height = 350,
     this.compact = false,
   });
 
@@ -36,9 +36,10 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
   Timer? _behaviorTimer;
   final math.Random _rng = math.Random();
 
-  CatActivity _activity = CatActivity.idle;
+  CatActivity _activity = CatActivity.newbornNest;
   bool _petMode = false;
   bool _pageLoaded = false;
+  String _cameraRoom = 'follow';
 
   @override
   void initState() {
@@ -47,13 +48,14 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
 
     _webController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFF181512))
+      ..setBackgroundColor(const Color(0xFF1B1714))
       ..addJavaScriptChannel(
         'KineticCatChannel',
         onMessageReceived: (msg) {
           if (msg.message == 'pet') {
             HapticFeedback.lightImpact();
             if (mounted &&
+                widget.cat.ageDays > 10 &&
                 widget.cat.weaknessStage != CatWeaknessStage.criticalWeakest) {
               setState(() => _activity = CatActivity.purring);
             }
@@ -71,8 +73,9 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
       )
       ..loadFlutterAsset('assets/cat3d/index.html');
 
+    // Autonomous feline behavior transitions every 10 seconds
     _behaviorTimer = Timer.periodic(
-      const Duration(seconds: 7),
+      const Duration(seconds: 10),
       (_) => _pickNextBehavior(notify: true),
     );
   }
@@ -83,6 +86,8 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
     if (widget.cat.weaknessStage == CatWeaknessStage.criticalWeakest ||
         widget.cat.weaknessStage == CatWeaknessStage.weak) {
       _activity = CatActivity.weak;
+    } else if (widget.cat.ageDays <= 10) {
+      _activity = CatActivity.newbornNest;
     }
     _pushStateToWebGL();
   }
@@ -94,9 +99,13 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
   }
 
   String _colorHex(Color c) {
-    final argb = c.value;
-    final rgb = argb & 0x00FFFFFF;
-    return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
+    final r =
+        (c.r * 255).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+    final g =
+        (c.g * 255).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+    final b =
+        (c.b * 255).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+    return '#$r$g$b'.toUpperCase();
   }
 
   void _pickNextBehavior({required bool notify}) {
@@ -107,27 +116,33 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
         weakness == CatWeaknessStage.weak) {
       chosen = CatActivity.weak;
     } else if (widget.cat.ageDays <= 10) {
-      chosen = _rng.nextDouble() < 0.78
+      // Real Day 1-10 newborn kitten stays curled in its warm nesting basket
+      chosen = CatActivity.newbornNest;
+    } else if (widget.cat.ageDays <= 21) {
+      // Days 11-21 neonatal kitten mostly naps or sits quietly near the nest
+      chosen = _rng.nextDouble() < 0.65
           ? CatActivity.sleeping
-          : CatActivity.idle;
+          : CatActivity.sitting;
     } else {
+      // Full realistic randomized feline daily behaviors across the 3-room house!
       final weights = <CatActivity, double>{
-        CatActivity.idle: 2.0,
-        CatActivity.sleeping: 2.2,
-        CatActivity.grooming: 1.5,
-        CatActivity.zoomies: 1.2,
+        CatActivity.sitting: 3.0,
+        CatActivity.sleeping: 2.8,
+        CatActivity.walking: 1.5,
+        CatActivity.grooming: 1.8,
+        CatActivity.eating: widget.cat.hunger < 70 ? 2.4 : 1.0,
+        CatActivity.drinking: widget.cat.hydration < 70 ? 2.4 : 1.0,
+        CatActivity.zoomies: 1.1,
         if (widget.ownedToys.isNotEmpty) CatActivity.playing: 2.6,
-        if (widget.cat.hunger < 65) CatActivity.eating: 1.8,
-        if (widget.cat.hydration < 65) CatActivity.drinking: 1.8,
       };
       switch (widget.cat.personality) {
         case CatPersonality.sleepyhead:
           weights[CatActivity.sleeping] =
-              (weights[CatActivity.sleeping] ?? 1) + 2.5;
+              (weights[CatActivity.sleeping] ?? 1) + 2.6;
           break;
         case CatPersonality.zoomieGoblin:
           weights[CatActivity.zoomies] =
-              (weights[CatActivity.zoomies] ?? 1) + 2.8;
+              (weights[CatActivity.zoomies] ?? 1) + 2.6;
           break;
         case CatPersonality.playful:
           if (widget.ownedToys.isNotEmpty) {
@@ -139,17 +154,22 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
           }
           break;
         case CatPersonality.curious:
-          weights[CatActivity.idle] = (weights[CatActivity.idle] ?? 1) + 1.8;
+          weights[CatActivity.walking] =
+              (weights[CatActivity.walking] ?? 1) + 1.8;
+          weights[CatActivity.sitting] =
+              (weights[CatActivity.sitting] ?? 1) + 1.4;
           break;
         case CatPersonality.cuddly:
           weights[CatActivity.grooming] =
-              (weights[CatActivity.grooming] ?? 1) + 1.5;
+              (weights[CatActivity.grooming] ?? 1) + 1.6;
+          weights[CatActivity.sitting] =
+              (weights[CatActivity.sitting] ?? 1) + 1.4;
           break;
       }
 
       final totalW = weights.values.fold<double>(0, (a, b) => a + b);
       double r = _rng.nextDouble() * totalW;
-      chosen = CatActivity.idle;
+      chosen = CatActivity.sitting;
       for (final entry in weights.entries) {
         r -= entry.value;
         if (r <= 0) {
@@ -168,7 +188,7 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
   }
 
   void _pushStateToWebGL() {
-    if (!_pageLoaded) return;
+    if (!mounted || !_pageLoaded) return;
     final payload = {
       'name': widget.cat.name,
       'breed': widget.cat.breed.name,
@@ -176,8 +196,13 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
       'baseHex': _colorHex(widget.cat.coat.baseColor),
       'accentHex': _colorHex(widget.cat.coat.accentColor),
       'bellyHex': _colorHex(widget.cat.coat.bellyColor),
+      'noseHex': _colorHex(widget.cat.coat.noseColor),
       'leftEyeHex': _colorHex(widget.cat.eyeType.leftEyeColor),
       'rightEyeHex': _colorHex(widget.cat.eyeType.rightEyeColor),
+      'fluffFactor': widget.cat.breed.fluffFactor,
+      'hasFoldedEars': widget.cat.breed.hasFoldedEars,
+      'hasLynxTufts': widget.cat.breed.hasLynxTufts,
+      'hasFlatSnout': widget.cat.breed.hasFlatSnout,
       'ageDays': widget.cat.ageDays,
       'growthScale': widget.cat.biologicalGrowthScale,
       'weakness': widget.cat.weaknessStage.name,
@@ -190,21 +215,34 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
       'ownedBeds': widget.ownedBeds,
       'activity': _activity.name,
       'petMode': _petMode,
+      'cameraRoom': _cameraRoom,
     };
-    final encoded = jsonEncode(jsonEncode(payload));
-    _webController.runJavaScript('window.updateCatState($encoded);');
+    try {
+      final encoded = jsonEncode(jsonEncode(payload));
+      _webController.runJavaScript('window.updateCatState($encoded);');
+    } catch (_) {}
+  }
+
+  void _selectRoom(String room) {
+    setState(() => _cameraRoom = room);
+    if (mounted && _pageLoaded) {
+      try {
+        _webController.runJavaScript("window.setCameraRoom('$room');");
+      } catch (_) {}
+    }
   }
 
   void _petButtonTap() {
     HapticFeedback.lightImpact();
-    if (_pageLoaded) {
-      _webController.runJavaScript('window.triggerPetFromFlutter();');
+    if (mounted && _pageLoaded) {
+      try {
+        _webController.runJavaScript('window.triggerPetFromFlutter();');
+      } catch (_) {}
     }
-    setState(() {
-      _activity = widget.cat.weaknessStage == CatWeaknessStage.criticalWeakest
-          ? CatActivity.weak
-          : CatActivity.purring;
-    });
+    if (widget.cat.ageDays > 10 &&
+        widget.cat.weaknessStage != CatWeaknessStage.criticalWeakest) {
+      setState(() => _activity = CatActivity.purring);
+    }
     widget.onPetted?.call();
   }
 
@@ -217,7 +255,7 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
       height: widget.height,
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFF181512),
+        color: const Color(0xFF1B1714),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isCritical ? BrutalColors.dangerRed : BrutalColors.starkWhite,
@@ -234,7 +272,7 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // Real GPU-Accelerated WebGL 3D Engine
+          // Real GPU-Accelerated WebGL 3D Multi-Room House & Cat
           Positioned.fill(
             child: WebViewWidget(
               controller: _webController,
@@ -298,6 +336,58 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
             ),
           ),
 
+          // Room Switcher Pills (FOLLOW | BED | LIVING | KITCHEN)
+          Positioned(
+            bottom: 44,
+            left: 10,
+            right: 10,
+            child: Row(
+              children: const [
+                MapEntry('follow', 'FOLLOW'),
+                MapEntry('bedroom', 'BEDROOM'),
+                MapEntry('living', 'LIVING'),
+                MapEntry('kitchen', 'KITCHEN'),
+              ].map((entry) {
+                final sel = _cameraRoom == entry.key;
+                return Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      right: entry.key == 'kitchen' ? 0 : 4,
+                    ),
+                    child: GestureDetector(
+                      onTap: () => _selectRoom(entry.key),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        decoration: BoxDecoration(
+                          color: sel
+                              ? BrutalColors.accentYellow
+                              : const Color(0xCC121212),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: sel
+                                ? BrutalColors.pureBlack
+                                : BrutalColors.starkWhite,
+                            width: 1.5,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          entry.value,
+                          style: BrutalTypography.mono(
+                            8,
+                            color: sel
+                                ? BrutalColors.pureBlack
+                                : BrutalColors.starkWhite,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+
           // Bottom interactive controls (Orbit vs Pet mode + Pet CTA)
           Positioned(
             bottom: 10,
@@ -318,7 +408,7 @@ class _Cat3DViewportState extends State<Cat3DViewport> {
                     decoration: BoxDecoration(
                       color: _petMode
                           ? BrutalColors.accentMint
-                          : BrutalColors.surfaceCharcoal,
+                          : const Color(0xDD121212),
                       border: Border.all(
                         color: _petMode
                             ? BrutalColors.pureBlack

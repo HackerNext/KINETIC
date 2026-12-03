@@ -458,7 +458,7 @@ class HomeScreen extends StatelessWidget {
                       cat: cat,
                       ownedToys: controller.ownedToys,
                       ownedBeds: controller.ownedBeds,
-                      height: 290,
+                      height: 320,
                       compact: true,
                       onPetted: () => controller.petActiveCat(),
                     ),

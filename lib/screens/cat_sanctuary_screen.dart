@@ -212,7 +212,7 @@ class _CatSanctuaryScreenState extends State<CatSanctuaryScreen> {
                                 cat: cat,
                                 ownedToys: ctrl.ownedToys,
                                 ownedBeds: ctrl.ownedBeds,
-                                height: 300,
+                                height: 360,
                                 onPetted: () => ctrl.petActiveCat(),
                               ),
 

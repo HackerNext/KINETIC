@@ -460,7 +460,8 @@ extension CatWeaknessStageX on CatWeaknessStage {
 }
 
 enum CatActivity {
-  idle,
+  sitting,
+  walking,
   sleeping,
   playing,
   zoomies,
@@ -468,28 +469,33 @@ enum CatActivity {
   eating,
   drinking,
   purring,
+  newbornNest,
   weak,
 }
 
 extension CatActivityX on CatActivity {
   String get label {
     switch (this) {
-      case CatActivity.idle:
-        return 'WATCHING YOU';
+      case CatActivity.sitting:
+        return 'AWAKE · SITTING';
+      case CatActivity.walking:
+        return 'ROAMING HOUSE';
       case CatActivity.sleeping:
-        return 'CATNAP · ZZZ';
+        return 'SLEEPING · ZZZ';
       case CatActivity.playing:
-        return 'PLAYING WITH TOY';
+        return 'PLAYING WITH TOYS';
       case CatActivity.zoomies:
         return 'ZOOMIES!!';
       case CatActivity.grooming:
-        return 'GROOMING PAWS';
+        return 'GROOMING FUR';
       case CatActivity.eating:
-        return 'EATING MEAL';
+        return 'EATING IN KITCHEN';
       case CatActivity.drinking:
         return 'DRINKING WATER';
       case CatActivity.purring:
         return 'PURRING HAPPILY';
+      case CatActivity.newbornNest:
+        return 'NEWBORN · IN NEST';
       case CatActivity.weak:
         return 'WEAK · NEEDS CARE';
     }
