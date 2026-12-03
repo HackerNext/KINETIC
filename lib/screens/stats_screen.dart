@@ -118,7 +118,7 @@ class StatsScreen extends StatelessWidget {
                                     flex:
                                         (focusRatio * 100).round().clamp(1, 100),
                                     child: Container(
-                                      color: BrutalColors.accentYellow,
+                                      color: BrutalColors.accentMint,
                                     ),
                                   ),
                                 if (scrollMins > 0)
@@ -141,7 +141,7 @@ class StatsScreen extends StatelessWidget {
                           '■ FOCUS: ${formatHoursMinutes(focusMins)}',
                           style: BrutalTypography.mono(
                             12,
-                            color: BrutalColors.accentYellow,
+                            color: BrutalColors.accentMint,
                           ),
                         ),
                         Text(
@@ -202,7 +202,7 @@ class StatsScreen extends StatelessWidget {
                                 formatHoursMinutes(item.minutes),
                                 style: BrutalTypography.mono(
                                   12,
-                                  color: BrutalColors.accentYellow,
+                                  color: BrutalColors.dangerRed,
                                 ),
                               ),
                             ],
@@ -212,7 +212,7 @@ class StatsScreen extends StatelessWidget {
                             widthFactor: pct,
                             child: Container(
                               height: 8,
-                              color: BrutalColors.accentYellow,
+                              color: BrutalColors.dangerRed,
                             ),
                           ),
                         ],

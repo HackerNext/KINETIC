@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KINETIC 3D Cat Sanctuary</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #141210;
+      touch-action: none;
+      user-select: none;
+      font-family: monospace;
+    }
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    #fx-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .float-fx {
+      position: absolute;
+      font-weight: 900;
+      font-size: 16px;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.85);
+      animation: floatUp 1.15s ease-out forwards;
+      will-change: transform, opacity;
+    }
+    @keyframes floatUp {
+      0% { transform: translate(-50%, 0) scale(0.8); opacity: 1; }
+      100% { transform: translate(-50%, -62px) scale(1.25); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="fx-layer"></div>
+
+  <script src="three.min.js"></script>
+  <script src="GLTFLoader.js"></script>
+  <script src="OrbitControls.js"></script>
+  <script src="cat_model_b64.js"></script>
+
+  <script>
+    (function () {
+      const wrap = document.getElementById('canvas-wrap');
+      const fxLayer = document.getElementById('fx-layer');
+
+      // Scene & Warm Cozy Studio Atmosphere
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x181512);
+      scene.fog = new THREE.FogExp2(0x181512, 0.085);
+
+      const camera = new THREE.PerspectiveCamera(
+        38,
+        Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight),
+        0.05,
+        60
+      );
+      camera.position.set(1.25, 1.02, 2.05);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+        alpha: false
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.18;
+      wrap.appendChild(renderer.domElement);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.enablePan = false;
+      controls.minDistance = 1.15;
+      controls.maxDistance = 4.2;
+      controls.minPolarAngle = 0.25;
+      controls.maxPolarAngle = Math.PI / 2 - 0.06;
+      controls.target.set(0, 0.36, 0);
+
+      // Studio Three-Point Lighting (Warm Cozy Room)
+      const hemiLight = new THREE.HemisphereLight(0xfff1dc, 0x3b2f26, 0.95);
+      hemiLight.position.set(0, 6, 0);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.45);
+      keyLight.position.set(2.8, 4.8, 3.2);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 1024;
+      keyLight.shadow.mapSize.height = 1024;
+      keyLight.shadow.camera.near = 0.5;
+      keyLight.shadow.camera.far = 14;
+      const d = 3.2;
+      keyLight.shadow.camera.left = -d;
+      keyLight.shadow.camera.right = d;
+      keyLight.shadow.camera.top = d;
+      keyLight.shadow.camera.bottom = -d;
+      keyLight.shadow.bias = -0.0005;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0xbcd8ff, 0.65);
+      rimLight.position.set(-3.0, 2.5, -2.5);
+      scene.add(rimLight);
+
+      // Procedural High-Res Hardwood Floor Texture
+      function createWoodTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#3a2b20';
+        ctx.fillRect(0, 0, 512, 512);
+        const plankH = 64;
+        for (let row = 0; row < 8; row++) {
+          const y = row * plankH;
+          const shade = 48 + ((row * 17) % 16);
+          ctx.fillStyle = `rgb(${shade + 18}, ${shade + 4}, ${shade - 8})`;
+          ctx.fillRect(0, y, 512, plankH - 2);
+          // Wood grain streaks
+          for (let g = 0; g < 22; g++) {
+            ctx.fillStyle = 'rgba(20, 12, 6, 0.14)';
+            ctx.fillRect(0, y + (g * 3) % plankH, 512, 1.5);
+          }
+          // Plank seams
+          ctx.fillStyle = '#201610';
+          ctx.fillRect(0, y + plankH - 2, 512, 2);
+          const seamX = ((row * 173) % 420) + 40;
+          ctx.fillRect(seamX, y, 2, plankH);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(3, 3);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      // Procedural Woven Rug Texture
+      function createRugTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#2a2724';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let y = 0; y < 256; y += 6) {
+          ctx.fillStyle = y % 12 === 0 ? 'rgba(255,245,230,0.06)' : 'rgba(0,0,0,0.12)';
+          ctx.fillRect(0, y, 256, 3);
+        }
+        ctx.strokeStyle = '#d4a64a';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(12, 12, 232, 232);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      // Procedural Natural Coat Fur Texture (for realistic tabby/spotted/calico/pointed/solid fur)
+      function createCoatTexture(coatName, baseHex, accentHex, bellyHex) {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, 512, 512);
+
+        if (coatName.includes('Tabby')) {
+          ctx.strokeStyle = accentHex;
+          ctx.globalAlpha = 0.65;
+          for (let i = 0; i < 18; i++) {
+            ctx.lineWidth = 10 + (i % 3) * 5;
+            ctx.beginPath();
+            ctx.moveTo(0, i * 30);
+            ctx.bezierCurveTo(170, i * 30 + 18, 340, i * 30 - 18, 512, i * 30);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1.0;
+        } else if (coatName.includes('Spotted')) {
+          ctx.fillStyle = accentHex;
+          for (let i = 0; i < 65; i++) {
+            const x = (i * 97) % 512;
+            const y = (i * 149) % 512;
+            ctx.globalAlpha = 0.72;
+            ctx.beginPath();
+            ctx.ellipse(x, y, 16, 11, (i % 5) * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 0.35;
+            ctx.fillStyle = baseHex;
+            ctx.beginPath();
+            ctx.ellipse(x, y, 8, 6, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = accentHex;
+          }
+          ctx.globalAlpha = 1.0;
+        } else if (coatName === 'calico') {
+          ctx.fillStyle = '#d2722b';
+          for (let i = 0; i < 12; i++) {
+            ctx.beginPath();
+            ctx.ellipse((i * 113) % 512, (i * 89) % 512, 62, 46, i, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = '#222428';
+          for (let i = 0; i < 10; i++) {
+            ctx.beginPath();
+            ctx.ellipse((i * 157 + 60) % 512, (i * 131 + 40) % 512, 54, 42, i, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (coatName === 'tuxedo') {
+          ctx.fillStyle = bellyHex;
+          ctx.fillRect(0, 320, 512, 192);
+        } else if (coatName.includes('Point')) {
+          const grad = ctx.createRadialGradient(256, 256, 40, 256, 256, 280);
+          grad.addColorStop(0, baseHex);
+          grad.addColorStop(0.75, baseHex);
+          grad.addColorStop(1, accentHex);
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 512, 512);
+        }
+
+        // Fine directional fur strand noise
+        for (let i = 0; i < 3600; i++) {
+          const x = (i * 73) % 512;
+          const y = (i * 197) % 512;
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)';
+          ctx.fillRect(x, y, 2, 9);
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      // Build Cozy 3D Room Environment
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(4.4, 48),
+        new THREE.MeshStandardMaterial({
+          map: createWoodTexture(),
+          roughness: 0.72,
+          metalness: 0.04
+        })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      const rug = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.38, 1.40, 0.02, 48),
+        new THREE.MeshStandardMaterial({
+          map: createRugTexture(),
+          roughness: 0.92,
+          metalness: 0.0
+        })
+      );
+      rug.position.y = 0.01;
+      rug.receiveShadow = true;
+      scene.add(rug);
+
+      // Room Props Group (Bowls, Beds, Toys)
+      const propsGroup = new THREE.Group();
+      scene.add(propsGroup);
+
+      // Food & Water Ceramic Bowls (always in room)
+      let foodFillMesh = null;
+      let waterFillMesh = null;
+      function buildBowls() {
+        const bowlGeo = new THREE.CylinderGeometry(0.18, 0.21, 0.09, 24);
+        const foodBowl = new THREE.Mesh(
+          bowlGeo,
+          new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.35 })
+        );
+        foodBowl.position.set(0.92, 0.045, -0.52);
+        foodBowl.castShadow = true;
+        foodBowl.receiveShadow = true;
+        propsGroup.add(foodBowl);
+
+        foodFillMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.145, 0.145, 0.03, 20),
+          new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.9 })
+        );
+        foodFillMesh.position.set(0.92, 0.08, -0.52);
+        propsGroup.add(foodFillMesh);
+
+        const waterBowl = new THREE.Mesh(
+          bowlGeo,
+          new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.35 })
+        );
+        waterBowl.position.set(1.06, 0.045, -0.06);
+        waterBowl.castShadow = true;
+        waterBowl.receiveShadow = true;
+        propsGroup.add(waterBowl);
+
+        waterFillMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.145, 0.145, 0.025, 20),
+          new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            roughness: 0.15,
+            metalness: 0.2,
+            transparent: true,
+            opacity: 0.85
+          })
+        );
+        waterFillMesh.position.set(1.06, 0.08, -0.06);
+        propsGroup.add(waterFillMesh);
+      }
+      buildBowls();
+
+      // Dynamic Bought Props Containers
+      const dynamicProps = new THREE.Group();
+      scene.add(dynamicProps);
+      let yarnBallMesh = null;
+      let mouseMesh = null;
+      let laserDotMesh = null;
+
+      function rebuildBoughtProps(ownedToys, ownedBeds) {
+        while (dynamicProps.children.length > 0) {
+          dynamicProps.remove(dynamicProps.children[0]);
+        }
+        yarnBallMesh = null;
+        mouseMesh = null;
+        laserDotMesh = null;
+
+        // Beds
+        if (ownedBeds && ownedBeds.length > 0) {
+          const bedId = ownedBeds[ownedBeds.length - 1];
+          const bedGroup = new THREE.Group();
+          bedGroup.position.set(-0.98, 0, -0.62);
+          if (bedId === 'bed_box') {
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0xb88958, roughness: 0.9 });
+            const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.62), wallMat);
+            base.position.y = 0.02;
+            const w1 = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.24, 0.04), wallMat);
+            w1.position.set(0, 0.12, -0.29);
+            const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.04), wallMat);
+            w2.position.set(0, 0.08, 0.29);
+            const w3 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.62), wallMat);
+            w3.position.set(-0.36, 0.12, 0);
+            const w4 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.62), wallMat);
+            w4.position.set(0.36, 0.12, 0);
+            [base, w1, w2, w3, w4].forEach(m => { m.castShadow = true; m.receiveShadow = true; bedGroup.add(m); });
+          } else if (bedId === 'bed_tree') {
+            const base = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.46, 0.48, 0.10, 28),
+              new THREE.MeshStandardMaterial({ color: 0x3b3d46, roughness: 0.85 })
+            );
+            base.position.y = 0.05;
+            const post = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.09, 0.09, 0.72, 18),
+              new THREE.MeshStandardMaterial({ color: 0xc9a87c, roughness: 0.95 })
+            );
+            post.position.set(-0.18, 0.41, -0.15);
+            const perch = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.34, 0.34, 0.08, 24),
+              new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.8 })
+            );
+            perch.position.set(-0.18, 0.79, -0.15);
+            [base, post, perch].forEach(m => { m.castShadow = true; m.receiveShadow = true; bedGroup.add(m); });
+          } else {
+            const donut = new THREE.Mesh(
+              new THREE.TorusGeometry(0.35, 0.12, 18, 36),
+              new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.92 })
+            );
+            donut.rotation.x = Math.PI / 2;
+            donut.position.y = 0.12;
+            const pad = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.33, 0.33, 0.07, 28),
+              new THREE.MeshStandardMaterial({ color: 0x2d333d, roughness: 0.95 })
+            );
+            pad.position.y = 0.04;
+            donut.castShadow = true;
+            donut.receiveShadow = true;
+            pad.receiveShadow = true;
+            bedGroup.add(donut, pad);
+          }
+          dynamicProps.add(bedGroup);
+        }
+
+        // Toys
+        if (ownedToys && ownedToys.includes('toy_yarn')) {
+          yarnBallMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(0.11, 20, 20),
+            new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.88 })
+          );
+          yarnBallMesh.position.set(0.58, 0.11, 0.65);
+          yarnBallMesh.castShadow = true;
+          dynamicProps.add(yarnBallMesh);
+        }
+        if (ownedToys && ownedToys.includes('toy_mouse')) {
+          mouseMesh = new THREE.Group();
+          const body = new THREE.Mesh(
+            new THREE.SphereGeometry(0.085, 16, 16),
+            new THREE.MeshStandardMaterial({ color: 0xa1a1aa, roughness: 0.85 })
+          );
+          body.scale.set(1.35, 0.75, 0.85);
+          body.castShadow = true;
+          mouseMesh.add(body);
+          mouseMesh.position.set(-0.36, 0.065, 0.76);
+          dynamicProps.add(mouseMesh);
+        }
+        if (ownedToys && ownedToys.includes('toy_laser')) {
+          laserDotMesh = new THREE.Mesh(
+            new THREE.CircleGeometry(0.045, 16),
+            new THREE.MeshBasicMaterial({ color: 0xff2222 })
+          );
+          laserDotMesh.rotation.x = -Math.PI / 2;
+          laserDotMesh.position.set(0.3, 0.025, 0.5);
+          dynamicProps.add(laserDotMesh);
+        }
+      }
+
+      // 3D Cat Root & Model State
+      const catRoot = new THREE.Group();
+      scene.add(catRoot);
+
+      const catModelHolder = new THREE.Group();
+      catRoot.add(catModelHolder);
+
+      // Wearable 3D Clothing Holder attached to cat
+      const clothingHolder = new THREE.Group();
+      catRoot.add(clothingHolder);
+
+      // Critical Weakness Floor Alert Ring
+      const alertRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.46, 0.54, 40),
+        new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.0
+        })
+      );
+      alertRing.rotation.x = -Math.PI / 2;
+      alertRing.position.y = 0.026;
+      catRoot.add(alertRing);
+
+      let gltfScene = null;
+      let mixer = null;
+      let animationsMap = {};
+      let catBaseHeight = 0.7;
+
+      // High-Detail Sculpted Procedural Fallback ONLY if GLB was not bundled
+      function buildFallbackSculptedCat(coatMat, accentMat) {
+        const g = new THREE.Group();
+        const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.44, 12, 24), coatMat);
+        torso.rotation.x = Math.PI / 2;
+        torso.position.set(0, 0.34, 0);
+        torso.castShadow = true;
+        g.add(torso);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.20, 24, 24), coatMat);
+        head.scale.set(1.05, 0.94, 1.0);
+        head.position.set(0, 0.56, 0.34);
+        head.castShadow = true;
+        g.add(head);
+
+        const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 16), coatMat);
+        muzzle.position.set(0, 0.51, 0.50);
+        g.add(muzzle);
+
+        [-0.12, 0.12].forEach(sx => {
+          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 12), accentMat);
+          ear.position.set(sx, 0.74, 0.31);
+          ear.rotation.z = -sx * 1.4;
+          ear.castShadow = true;
+          g.add(ear);
+        });
+
+        [[-0.12, 0.16, 0.20], [0.12, 0.16, 0.20], [-0.13, 0.16, -0.22], [0.13, 0.16, -0.22]].forEach(p => {
+          const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.22, 8, 14), coatMat);
+          leg.position.set(p[0], p[1], p[2]);
+          leg.castShadow = true;
+          g.add(leg);
+        });
+
+        const tailCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0.36, -0.32),
+          new THREE.Vector3(0, 0.48, -0.52),
+          new THREE.Vector3(0, 0.68, -0.56),
+          new THREE.Vector3(0, 0.76, -0.48)
+        ]);
+        const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 20, 0.042, 10, false), accentMat);
+        tail.castShadow = true;
+        g.add(tail);
+        return g;
+      }
+
+      // Load Real Bundled Sculpted .GLB Cat Model from Base64
+      function base64ToArrayBuffer(b64) {
+        const binary = window.atob(b64);
+        const len = binary.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        return bytes.buffer;
+      }
+
+      function loadCatMesh() {
+        if (window.CAT_GLB_B64 && window.CAT_GLB_B64.length > 200 && THREE.GLTFLoader) {
+          try {
+            const buffer = base64ToArrayBuffer(window.CAT_GLB_B64);
+            const loader = new THREE.GLTFLoader();
+            loader.parse(buffer, '', function (gltf) {
+              gltfScene = gltf.scene;
+
+              // Normalize model size so full adult cat stands ~0.82 units tall centered at (0, 0, 0)
+              const box = new THREE.Box3().setFromObject(gltfScene);
+              const size = box.getSize(new THREE.Vector3());
+              const center = box.getCenter(new THREE.Vector3());
+              const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+              const targetSize = 1.05;
+              const normScale = targetSize / maxDim;
+              gltfScene.scale.setScalar(normScale);
+
+              const scaledBox = new THREE.Box3().setFromObject(gltfScene);
+              const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
+              gltfScene.position.set(
+                -scaledCenter.x,
+                -scaledBox.min.y,
+                -scaledCenter.z
+              );
+              catBaseHeight = scaledBox.max.y - scaledBox.min.y;
+
+              gltfScene.traverse(function (node) {
+                if (node.isMesh) {
+                  node.castShadow = true;
+                  node.receiveShadow = true;
+                  node.userData.origMaterial = node.material;
+                }
+              });
+
+              catModelHolder.add(gltfScene);
+
+              // Setup built-in skeletal animations if the GLB has clips
+              if (gltf.animations && gltf.animations.length > 0) {
+                mixer = new THREE.AnimationMixer(gltfScene);
+                gltf.animations.forEach(clip => {
+                  const action = mixer.clipAction(clip);
+                  animationsMap[clip.name.toLowerCase()] = action;
+                });
+                const first = mixer.clipAction(gltf.animations[0]);
+                first.play();
+              }
+
+              applyCatStateToMesh();
+            }, function () {
+              mountFallbackCat();
+            });
+            return;
+          } catch (e) {
+            mountFallbackCat();
+            return;
+          }
+        }
+        mountFallbackCat();
+      }
+
+      function mountFallbackCat() {
+        const coatMat = new THREE.MeshStandardMaterial({ color: 0xd98236, roughness: 0.78 });
+        const accMat = new THREE.MeshStandardMaterial({ color: 0xa64f19, roughness: 0.82 });
+        gltfScene = buildFallbackSculptedCat(coatMat, accMat);
+        catBaseHeight = 0.76;
+        catModelHolder.add(gltfScene);
+        applyCatStateToMesh();
+      }
+
+      // Current Cat State synced from Flutter
+      let state = {
+        name: 'Kitten',
+        breed: 'persian',
+        coat: 'gingerTabby',
+        baseHex: '#D98236',
+        accentHex: '#A64F19',
+        bellyHex: '#F4E4CA',
+        leftEyeHex: '#60C5FF',
+        rightEyeHex: '#F5A623',
+        ageDays: 1,
+        growthScale: 0.58,
+        weakness: 'healthy',
+        hunger: 85,
+        hydration: 85,
+        mood: 85,
+        health: 100,
+        clothingId: '',
+        ownedToys: [],
+        ownedBeds: [],
+        activity: 'idle',
+        petMode: false
+      };
+
+      function rebuildClothing(clothingId) {
+        while (clothingHolder.children.length > 0) {
+          clothingHolder.remove(clothingHolder.children[0]);
+        }
+        if (!clothingId) return;
+
+        const h = catBaseHeight;
+        if (clothingId === 'cloth_bandana') {
+          const scarf = new THREE.Mesh(
+            new THREE.TorusGeometry(0.16, 0.032, 12, 24),
+            new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.7 })
+          );
+          scarf.rotation.x = Math.PI / 2;
+          scarf.position.set(0, h * 0.62, 0.16);
+          clothingHolder.add(scarf);
+        } else if (clothingId === 'cloth_bowtie') {
+          const mat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 });
+          const left = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.11, 8), mat);
+          left.rotation.z = -Math.PI / 2;
+          left.position.set(-0.055, h * 0.58, 0.28);
+          const right = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.11, 8), mat);
+          right.rotation.z = Math.PI / 2;
+          right.position.set(0.055, h * 0.58, 0.28);
+          clothingHolder.add(left, right);
+        } else if (clothingId === 'cloth_sweater') {
+          const sweater = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.22, 0.23, 0.34, 20, 1, true),
+            new THREE.MeshStandardMaterial({
+              color: 0x4ade80,
+              roughness: 0.9,
+              side: THREE.DoubleSide
+            })
+          );
+          sweater.rotation.x = Math.PI / 2;
+          sweater.position.set(0, h * 0.45, 0.0);
+          clothingHolder.add(sweater);
+        } else if (clothingId === 'cloth_cape') {
+          const cape = new THREE.Mesh(
+            new THREE.BoxGeometry(0.34, 0.025, 0.48),
+            new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 })
+          );
+          cape.position.set(0, h * 0.66, -0.06);
+          cape.rotation.x = -0.25;
+          clothingHolder.add(cape);
+        }
+      }
+
+      function applyCatStateToMesh() {
+        if (!gltfScene) return;
+
+        // Visible real-time biological growth (framed generously so Day 1 newborn is clearly visible!)
+        const visualScale = 0.62 + (state.growthScale - 0.42) * 0.85;
+        catRoot.scale.setScalar(Math.max(0.58, Math.min(1.22, visualScale)));
+
+        // Natural coat PBR texture + subtle weakness desaturation
+        const coatTex = createCoatTexture(
+          state.coat,
+          state.baseHex,
+          state.accentHex,
+          state.bellyHex
+        );
+        const dull = state.weakness === 'criticalWeakest' ? 0.55 : (state.weakness === 'weak' ? 0.78 : 1.0);
+        const tintColor = new THREE.Color(state.baseHex).lerp(new THREE.Color(0xffffff), 0.35);
+        tintColor.multiplyScalar(dull);
+
+        let eyeMeshIdx = 0;
+        gltfScene.traverse(function (node) {
+          if (!node.isMesh || !node.material) return;
+          const n = (node.name || '').toLowerCase();
+          const mName = (node.material.name || '').toLowerCase();
+          if (n.includes('eye') || mName.includes('eye')) {
+            const eyeHex = state.ageDays <= 10
+              ? state.baseHex
+              : (state.ageDays <= 35 ? '#7DD3FC' : (eyeMeshIdx % 2 === 0 ? state.leftEyeHex : state.rightEyeHex));
+            eyeMeshIdx++;
+            node.material = new THREE.MeshStandardMaterial({
+              color: new THREE.Color(eyeHex),
+              roughness: 0.12,
+              metalness: 0.15
+            });
+          } else {
+            const mats = Array.isArray(node.material) ? node.material : [node.material];
+            const newMats = mats.map(m => {
+              const cloned = m.clone();
+              if (!cloned.map) {
+                cloned.map = coatTex;
+              }
+              cloned.color = tintColor;
+              cloned.roughness = 0.82;
+              cloned.metalness = 0.02;
+              return cloned;
+            });
+            node.material = Array.isArray(node.material) ? newMats : newMats[0];
+          }
+        });
+
+        // Update bowl fill visibility
+        if (foodFillMesh) foodFillMesh.visible = state.hunger > 12;
+        if (waterFillMesh) waterFillMesh.visible = state.hydration > 12;
+
+        rebuildBoughtProps(state.ownedToys, state.ownedBeds);
+        rebuildClothing(state.clothingId);
+
+        // Adjust camera target smoothly to keep cat centered and large
+        const targetY = Math.max(0.24, (catBaseHeight * catRoot.scale.y) * 0.48);
+        controls.target.set(catRoot.position.x * 0.35, targetY, catRoot.position.z * 0.35);
+      }
+
+      // Autonomous Movement & Interactive Petting
+      let catX = 0, catZ = 0, targetX = 0, targetZ = 0, catYaw = 0.35;
+      let petPulse = 0;
+      let lastPetPostMs = 0;
+
+      function spawnFX(clientX, clientY, text, color) {
+        const el = document.createElement('div');
+        el.className = 'float-fx';
+        el.textContent = text;
+        el.style.left = clientX + 'px';
+        el.style.top = clientY + 'px';
+        el.style.color = color;
+        fxLayer.appendChild(el);
+        setTimeout(() => el.remove(), 1150);
+      }
+
+      function triggerPet(clientX, clientY) {
+        petPulse = 1.0;
+        const isCrit = state.weakness === 'criticalWeakest';
+        spawnFX(
+          clientX,
+          clientY,
+          isCrit ? '♥' : (Math.random() > 0.45 ? '♥' : 'PURR'),
+          isCrit ? '#EF4444' : '#4ADE80'
+        );
+        const now = Date.now();
+        if (now - lastPetPostMs > 1800) {
+          lastPetPostMs = now;
+          if (window.KineticCatChannel) {
+            window.KineticCatChannel.postMessage('pet');
+          }
+        }
+      }
+
+      let pointerDownPos = null;
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+        if (state.petMode) {
+          controls.enabled = false;
+          triggerPet(e.clientX, e.clientY);
+        } else {
+          controls.enabled = true;
+        }
+      });
+
+      renderer.domElement.addEventListener('pointermove', (e) => {
+        if (state.petMode && e.buttons > 0 && Math.random() < 0.22) {
+          triggerPet(e.clientX, e.clientY);
+        }
+      });
+
+      renderer.domElement.addEventListener('pointerup', (e) => {
+        if (!state.petMode && pointerDownPos) {
+          const dx = e.clientX - pointerDownPos.x;
+          const dy = e.clientY - pointerDownPos.y;
+          if (Math.hypot(dx, dy) < 12) {
+            triggerPet(e.clientX, e.clientY);
+          }
+        }
+        pointerDownPos = null;
+      });
+
+      // Flutter -> JS state bridge
+      window.updateCatState = function (jsonStr) {
+        try {
+          const incoming = JSON.parse(jsonStr);
+          const prevActivity = state.activity;
+          state = Object.assign({}, state, incoming);
+          controls.enabled = !state.petMode;
+          if (state.activity !== prevActivity) {
+            if (state.activity === 'sleeping' && state.ownedBeds.length > 0) {
+              targetX = -0.95; targetZ = -0.60;
+            } else if (state.activity === 'eating') {
+              targetX = 0.65; targetZ = -0.45;
+            } else if (state.activity === 'drinking') {
+              targetX = 0.78; targetZ = -0.05;
+            } else if (state.activity === 'playing') {
+              targetX = 0.35; targetZ = 0.55;
+            } else if (state.activity === 'weak') {
+              targetX = 0; targetZ = 0;
+            } else {
+              targetX = (Math.random() - 0.5) * 0.7;
+              targetZ = (Math.random() - 0.5) * 0.6;
+            }
+          }
+          applyCatStateToMesh();
+        } catch (err) {}
+      };
+
+      window.triggerPetFromFlutter = function () {
+        triggerPet(window.innerWidth * 0.5, window.innerHeight * 0.42);
+      };
+
+      window.resetCamera = function () {
+        camera.position.set(1.25, 1.02, 2.05);
+        controls.target.set(0, 0.36, 0);
+        controls.update();
+      };
+
+      window.addEventListener('resize', () => {
+        const w = Math.max(1, window.innerWidth);
+        const h = Math.max(1, window.innerHeight);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+
+      const clock = new THREE.Clock();
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const t = clock.elapsedTime;
+
+        if (mixer) {
+          const speed = state.activity === 'zoomies' ? 2.2 : (state.activity === 'weak' ? 0.35 : 1.0);
+          mixer.update(dt * speed);
+        }
+
+        // Autonomous feline motion in 3D room
+        if (state.activity === 'zoomies') {
+          const nx = Math.sin(t * 2.6) * 0.85;
+          const nz = Math.sin(t * 5.2) * 0.52;
+          catYaw = Math.atan2(nx - catX, nz - catZ);
+          catX = nx;
+          catZ = nz;
+          catModelHolder.position.y = Math.abs(Math.sin(t * 12)) * 0.14;
+        } else {
+          const dx = targetX - catX;
+          const dz = targetZ - catZ;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.03) {
+            const spd = state.activity === 'weak' ? 0.25 : 0.65;
+            const step = Math.min(dist, spd * dt);
+            catX += (dx / dist) * step;
+            catZ += (dz / dist) * step;
+            catYaw = Math.atan2(dx, dz);
+          }
+          catModelHolder.position.y = petPulse > 0 ? Math.sin(t * 14) * 0.035 * petPulse : 0;
+        }
+
+        // Breathing, Sleeping Curl, Weak Droop & Shiver
+        const breath = 1.0 + Math.sin(t * (state.activity === 'weak' ? 1.5 : 2.8)) * 0.024;
+        const sleepFlatten = state.activity === 'sleeping' ? 0.78 : (state.activity === 'weak' ? 0.84 : 1.0);
+        catModelHolder.scale.set(1.0 + petPulse * 0.05, breath * sleepFlatten, 1.0);
+
+        const shiver = state.weakness === 'criticalWeakest' ? Math.sin(t * 26) * 0.012 : 0;
+        catRoot.position.set(catX + shiver, 0, catZ);
+        catRoot.rotation.y += (catYaw - catRoot.rotation.y) * Math.min(1, dt * 6);
+
+        if (petPulse > 0) {
+          petPulse = Math.max(0, petPulse - dt * 1.3);
+        }
+
+        // Critical Alert Ring Pulse
+        if (state.weakness === 'criticalWeakest') {
+          alertRing.material.opacity = 0.35 + 0.45 * Math.abs(Math.sin(t * 3.5));
+        } else {
+          alertRing.material.opacity = 0.0;
+        }
+
+        // Animate Toys
+        if (yarnBallMesh && state.activity === 'playing') {
+          yarnBallMesh.position.x = 0.58 + Math.sin(t * 4) * 0.18;
+          yarnBallMesh.rotation.z = -t * 3;
+        }
+        if (mouseMesh && state.activity === 'playing') {
+          mouseMesh.position.x = -0.36 + Math.cos(t * 3.2) * 0.16;
+          mouseMesh.rotation.y = Math.sin(t * 3.2);
+        }
+        if (laserDotMesh) {
+          laserDotMesh.position.x = Math.sin(t * 2.8) * 0.78;
+          laserDotMesh.position.z = Math.cos(t * 2.1) * 0.65;
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      loadCatMesh();
+      animate();
+    })();
+  </script>
+</body>
+</html>

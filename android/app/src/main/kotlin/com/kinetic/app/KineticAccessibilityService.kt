@@ -607,8 +607,8 @@ class KineticAccessibilityService : AccessibilityService() {
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(bgPitch)
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(20), dp(52), dp(20), dp(36))
+                gravity = Gravity.CENTER
+                setPadding(dp(22), dp(48), dp(22), dp(36))
             }
 
             val badge = TextView(this).apply {
@@ -911,25 +911,53 @@ class KineticAccessibilityService : AccessibilityService() {
             val starkWhite = Color.WHITE
             val pureBlack = Color.BLACK
 
+            // Full-screen vertically balanced container (occupies entire screen cleanly)
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundColor(bgPitch)
-                setPadding(dp(20), dp(52), dp(20), dp(32))
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(22), dp(54), dp(22), dp(36))
             }
 
+            // Top brand label centered cleanly
+            val brandTag = TextView(this).apply {
+                text = "KINETIC · SHIELD ACTIVE"
+                setTextColor(Color.parseColor("#9CA3AF"))
+                textSize = 11f
+                gravity = Gravity.CENTER
+                typeface = Typeface.MONOSPACE
+                setTypeface(typeface, Typeface.BOLD)
+            }
+            content.addView(
+                brandTag,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+
+            // Top flexible spacer to vertically center main lock block
+            content.addView(
+                View(this),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            )
+
+            // Centerpiece Hazard Yellow Card — all elements middle-aligned
             val hazardCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
             }
-            applyBrutalStyle(hazardCard, accentYellow, pureBlack, starkWhite, 20, 24, 3, 5)
+            applyBrutalStyle(hazardCard, accentYellow, pureBlack, starkWhite, 22, 28, 3, 5)
 
             val reasonTag = TextView(this).apply {
                 text = "● $reason"
                 setTextColor(starkWhite)
                 textSize = 11f
+                gravity = Gravity.CENTER
                 typeface = Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
             }
-            applyBrutalStyle(reasonTag, pureBlack, pureBlack, starkWhite, 10, 6, 2, 2)
+            applyBrutalStyle(reasonTag, pureBlack, pureBlack, starkWhite, 12, 6, 2, 2)
             hazardCard.addView(
                 reasonTag,
                 LinearLayout.LayoutParams(
@@ -941,30 +969,51 @@ class KineticAccessibilityService : AccessibilityService() {
             val lockedHeading = TextView(this).apply {
                 text = "ACCESS SEALED"
                 setTextColor(pureBlack)
-                textSize = 30f
+                textSize = 32f
+                gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, dp(16), 0, dp(4))
+                setPadding(0, dp(20), 0, dp(6))
             }
-            hazardCard.addView(lockedHeading)
+            hazardCard.addView(
+                lockedHeading,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
 
             val appLine = TextView(this).apply {
                 text = "${getAppLabel(blockedPkg).uppercase(Locale.US)} IS LOCKED."
                 setTextColor(pureBlack)
                 textSize = 14f
+                gravity = Gravity.CENTER
                 typeface = Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
             }
-            hazardCard.addView(appLine)
+            hazardCard.addView(
+                appLine,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
 
             val countdownView = TextView(this).apply {
                 text = if (remainingMs > 0L) formatDuration(remainingMs) else "LOCKED"
                 setTextColor(pureBlack)
-                textSize = 36f
+                textSize = 46f
+                gravity = Gravity.CENTER
                 typeface = Typeface.MONOSPACE
                 setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, dp(16), 0, 0)
+                setPadding(0, dp(20), 0, dp(4))
             }
-            hazardCard.addView(countdownView)
+            hazardCard.addView(
+                countdownView,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
 
             content.addView(
                 hazardCard,
@@ -974,6 +1023,7 @@ class KineticAccessibilityService : AccessibilityService() {
                 )
             )
 
+            // Centered Exit CTA
             val exitBtn = TextView(this).apply {
                 text = "EXIT TO HOME SCREEN"
                 setTextColor(starkWhite)
@@ -985,15 +1035,16 @@ class KineticAccessibilityService : AccessibilityService() {
                     performGlobalAction(GLOBAL_ACTION_HOME)
                 }
             }
-            applyBrutalStyle(exitBtn, surfaceCharcoal, starkWhite, starkWhite, 18, 16, 3, 4)
+            applyBrutalStyle(exitBtn, surfaceCharcoal, starkWhite, starkWhite, 18, 18, 3, 4)
             content.addView(
                 exitBtn,
                 LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(22) }
+                ).apply { topMargin = dp(24) }
             )
 
+            // Optional 15M Strict Cooldown Trigger
             if (showCooldownTrigger) {
                 val cooldownBtn = TextView(this).apply {
                     text = "REQUEST 15M COOLDOWN UNLOCK"
@@ -1012,7 +1063,7 @@ class KineticAccessibilityService : AccessibilityService() {
                         text = "COOLDOWN TIMER STARTED (15:00)"
                     }
                 }
-                applyBrutalStyle(cooldownBtn, dangerRed, pureBlack, starkWhite, 14, 12, 3, 3)
+                applyBrutalStyle(cooldownBtn, dangerRed, pureBlack, starkWhite, 14, 14, 3, 3)
                 content.addView(
                     cooldownBtn,
                     LinearLayout.LayoutParams(
@@ -1022,54 +1073,74 @@ class KineticAccessibilityService : AccessibilityService() {
                 )
             }
 
-            val dockPackages = prefs.getEmergencyDock()
+            // Bottom flexible spacer pushes Emergency Dock cleanly toward bottom of screen
+            content.addView(
+                View(this),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            )
+
+            // Properly formatted, middle-aligned Emergency Utility Dock (max 3 chips per row -> zero text wrapping!)
+            val dockPackages = prefs.getEmergencyDock().take(5)
             if (dockPackages.isNotEmpty()) {
                 val dockHeader = TextView(this).apply {
                     text = "EMERGENCY UTILITY DOCK"
-                    setTextColor(starkWhite)
+                    setTextColor(Color.parseColor("#D1D5DB"))
                     textSize = 11f
+                    gravity = Gravity.CENTER
                     typeface = Typeface.MONOSPACE
                     setTypeface(typeface, Typeface.BOLD)
-                    setPadding(0, dp(32), 0, dp(8))
-                }
-                content.addView(dockHeader)
-
-                val dockRow = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.START
-                }
-                for (dockPkg in dockPackages.take(5)) {
-                    val chip = TextView(this).apply {
-                        text = getAppLabel(dockPkg).uppercase(Locale.US)
-                        setTextColor(pureBlack)
-                        textSize = 9f
-                        maxLines = 1
-                        isSingleLine = true
-                        ellipsize = TextUtils.TruncateAt.END
-                        gravity = Gravity.CENTER
-                        typeface = Typeface.MONOSPACE
-                        setTypeface(typeface, Typeface.BOLD)
-                        setOnClickListener {
-                            removeActiveOverlay()
-                            val launch = packageManager.getLaunchIntentForPackage(dockPkg)
-                            if (launch != null) {
-                                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                startActivity(launch)
-                            }
-                        }
-                    }
-                    applyBrutalStyle(chip, starkWhite, pureBlack, accentYellow, 6, 10, 2, 3)
-                    val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                        .apply { setMargins(dp(3), 0, dp(3), 0) }
-                    dockRow.addView(chip, lp)
+                    setPadding(0, dp(16), 0, dp(12))
                 }
                 content.addView(
-                    dockRow,
+                    dockHeader,
                     LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
                     )
                 )
+
+                val rows = dockPackages.chunked(3)
+                for ((rowIndex, rowPkgs) in rows.withIndex()) {
+                    val dockRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                    }
+                    for (dockPkg in rowPkgs) {
+                        val chip = TextView(this).apply {
+                            text = getAppLabel(dockPkg).uppercase(Locale.US)
+                            setTextColor(pureBlack)
+                            textSize = 11f
+                            maxLines = 1
+                            isSingleLine = true
+                            ellipsize = TextUtils.TruncateAt.END
+                            gravity = Gravity.CENTER
+                            typeface = Typeface.MONOSPACE
+                            setTypeface(typeface, Typeface.BOLD)
+                            setOnClickListener {
+                                removeActiveOverlay()
+                                val launch = packageManager.getLaunchIntentForPackage(dockPkg)
+                                if (launch != null) {
+                                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    startActivity(launch)
+                                }
+                            }
+                        }
+                        applyBrutalStyle(chip, starkWhite, pureBlack, accentYellow, 10, 13, 2, 3)
+                        val lp = LinearLayout.LayoutParams(
+                            0,
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            1f
+                        ).apply { setMargins(dp(5), 0, dp(5), 0) }
+                        dockRow.addView(chip, lp)
+                    }
+                    content.addView(
+                        dockRow,
+                        LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = if (rowIndex == 0) 0 else dp(10) }
+                    )
+                }
             }
 
             if (remainingMs > 0L) {
